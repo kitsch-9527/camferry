@@ -1,6 +1,14 @@
-# CamFerry · 相机摆渡
+# 影渡 · CamFerry
 
-Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 ID 和存储目录。已验证的相机为 Panasonic DMC-GX85（固件 1.30）。Sony α7S 与 ezShare 已有实验插件，仅通过[模拟协议验证](docs/protocol-validation.md)，尚待实体设备验证。
+Android 8.0 起可用的 Wi-Fi 照片导入工具。1.0.0 候选版已在 Panasonic GX85、Sony α7S 一代和 ez Share 实体卡上完成导入与离线查看测试。[实机验收记录](docs/release-device-check.md) · [官网插件使用说明](https://kitsch-9527.github.io/camferry/#plugins)
+
+## 应用截图
+
+OPPO Find N2 上的影渡 1.0.0 候选版。点击截图可查看原图。
+
+| 首页 · 连接相机 | 插件管理 · 选用设备 |
+| --- | --- |
+| <a href="site/images/screenshots/connect.png"><img src="site/images/screenshots/connect.png" width="260" alt="影渡首页的连接相机、选择插件和插件管理入口"></a> | <a href="site/images/screenshots/plugins.png"><img src="site/images/screenshots/plugins.png" width="260" alt="插件管理页列出当前使用的 GX85 及可选用的 ez Share 和 Sony 插件"></a> |
 
 [M1 升级与离线相册验收报告](docs/m1-verification.md) · [构建 8 阶段说明（2026-12-12）](docs/status-2026-12-12.md) · [下一阶段计划与验收标准](docs/next-phase.md)
 
@@ -12,11 +20,9 @@ Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 I
 
 ## 使用
 
-先安装与底座同一批构建的相机协议 APK，或在「设置 → 应用与协议」中下载安装。相机热点通常不能访问互联网，请提前安装。
+先安装影渡主程序，再从首页「插件管理 → 可离线安装」安装对应机型。首次授权后返回影渡，点「继续安装」，在系统界面确认。
 
-在相机开启 Wi-Fi 并用手机加入热点。点击「检测相机」，按提示在机身确认授权，进入相册选择 JPG、RW2 或两者，点击「同步选中」。系统相册路径为 Pictures/GX85Sync，RAW 也可以单独选择目录。
-
-「设置 → 应用与协议」提供 GitHub 版本检查、本地 APK 检查、协议启停和外部协议连接。外部协议包与宿主需使用同一签名。测试构建请使用同一次 Actions 中的底座和所需插件。稳定版目录只列出已发布组件。
+手机连上设备热点，在「已安装插件」中选用对应机型，点「连接」。选片后在确认页核对格式和文件数。照片默认保存至 Pictures/GX85Sync，也可以单独指定 RAW 目录。断开设备后，从「已导入」查看手机中的照片。
 
 ## 开发
 

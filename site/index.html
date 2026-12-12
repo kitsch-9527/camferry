@@ -109,7 +109,7 @@ dialog{padding:22px}
 </style></head>
 <body>
 <header><a class="brand" href="#"><img src="images/mark.svg" alt="">影渡 <span>CamFerry</span></a>
-<nav><a href="#start">快速上手</a><a href="#cameras">兼容设备</a><a href="#guide">常见问题</a></nav>
+<nav><a href="#start">快速上手</a><a href="#plugins">插件使用</a><a href="#cameras">兼容设备</a><a href="#guide">常见问题</a></nav>
 <button data-apk>下载 APK ↓</button></header>
 <main>
 <section class="hero">
@@ -134,10 +134,16 @@ dialog{padding:22px}
 </section>
 <section id="start"><h2>第一次使用影渡</h2>
 <div class="steps">
-<div><b>01　/　准备</b><h3>安装设备插件</h3><p>打开「插件管理」，在「可离线安装」中找到对应设备，首次安装时，按提示允许影渡安装应用，返回影渡继续，在系统界面确认安装。回到首页，打开「连接相机」，选择刚安装的插件。</p></div>
-<div><b>02　/　连接</b><h3>加入设备热点</h3><p>开启相机或存储卡的 Wi-Fi，手机连上热点后，点「已连接，查找相机」。如果相机要求授权，在机身上确认。</p></div>
+<div><b>01　/　准备</b><h3>安装设备插件</h3><p>打开「插件管理」，在「可离线安装」中找到对应设备，首次安装时，按提示允许影渡安装应用，返回影渡继续，在系统界面确认安装。安装完成后，在「已安装插件」中找到设备，点「选用」。</p></div>
+<div><b>02　/　连接</b><h3>加入设备热点</h3><p>开启相机或存储卡的 Wi-Fi，手机连上热点后，回到影渡点「连接相机」。如果相机要求授权，在机身上确认。</p></div>
 <div><b>03　/　保存</b><h3>选片并核对原件</h3><p>设备同时提供 JPG 和 RAW 时，可以逐张选择格式，也可以在确认页统一修改。核对待保存的文件数和大小后开始导入。完成后可在「已导入」按设备筛选、放大查看。</p></div>
 </div></section>
+<section id="plugins"><h2>插件使用说明</h2>
+<p>先在手机安装影渡主程序。打开首页的「插件管理」，在「可离线安装」中点对应机型。插件随主程序提供，相机热点没有互联网时也能安装。</p>
+<details open><summary>安装后如何连接？</summary><p>手机先加入相机或卡的 Wi-Fi。回到「插件管理」，在「已安装插件」里点机型下的「选用」，显示「当前使用」后点「连接」。手机询问是否允许影渡打开插件时，选择「仅本次允许」即可。</p></details>
+<details><summary>三种设备分别怎么用？</summary><ul><li><strong>Panasonic GX85</strong>：在机身 Wi-Fi 菜单选择「遥控拍摄与查看」，连接后按机身提示授权。在影渡选中照片，选「JPG+RAW」可同时保存 JPG 和 RW2。</li><li><strong>Sony α7S 一代</strong>：在机身选择「发送到智能手机」，再连接 Sony α7S 插件。选中 ARW 来源时，手机保存机身提供的 JPG。</li><li><strong>ez Share</strong>：给无线 SD 卡供电，手机加入卡的热点，选用 ezShare 并连接。进入卡内文件夹，按需要选择 JPG 或 ARW 原件。</li></ul></details>
+<details><summary>为什么系统要求允许安装应用？</summary><p>每个插件都是独立的 Android 应用。首次安装时点「去系统设置」，允许影渡安装应用，再返回影渡点「继续安装」。已安装的机型会出现在「已安装插件」中，可直接选用。</p></details>
+</section>
 <section id="cameras"><h2>兼容设备</h2><p>GX85、Sony α7S 和 ez Share 均已完成 1.0.0 候选包实机导入及离线查看验证。GX85 的 JPG、RW2 和 ez Share 的 JPG、ARW 均通过原件 SHA-256 比对。<a href="../docs/release-device-check.md">查看 1.0.0 发布包实机验收进度 ↗</a></p>
 <div class="model"><div><strong>Panasonic LUMIX GX85</strong><small>DMC-GX85 · 固件 1.30</small></div><span>JPG 和 RW2 原件</span><b>✓ 1.0.0 真机已验证</b></div>
 <div class="model"><div><strong>ez Share</strong><small>Wi-Fi 存储卡 · 插件 1.5</small></div><span>JPG 和 ARW 原件</span><b>✓ 1.0.0 实卡已验证</b></div>
