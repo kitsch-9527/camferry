@@ -12,8 +12,13 @@ import com.kitsch.gx85sync.ui.log.LogScreen
 import com.kitsch.gx85sync.ui.settings.SettingsScreen
 
 @Composable
-fun AppNav(container: AppContainer) {
+fun AppNav(container: AppContainer, galleryRequests: kotlinx.coroutines.channels.ReceiveChannel<Unit>) {
     val navController = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(navController) {
+        for (request in galleryRequests) {
+            navController.navigate("gallery") { popUpTo("gallery") { inclusive = true } }
+        }
+    }
     NavHost(
         navController = navController,
         startDestination = "connect",
@@ -38,11 +43,12 @@ fun AppNav(container: AppContainer) {
             AlbumScreen(
                 container = container,
                 onBack = { navController.popBackStack() },
+                onOpenGallery = { navController.navigate("gallery") },
                 onOpenLog = { navController.navigate("log") },
             )
         }
         composable("components") {
-            ComponentScreen(container) { navController.popBackStack() }
+            ComponentScreen(container, onOpenGallery = { navController.navigate("gallery") }) { navController.popBackStack() }
         }
         composable("settings") {
             SettingsScreen(

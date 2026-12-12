@@ -29,7 +29,11 @@ class ComponentManager(private val context: Context) {
     private val directory = File(context.cacheDir, "updates")
     val repository get() = settings.getString("repo", "kitsch-9527/camferry").orEmpty()
     val automatic get() = settings.getBoolean("automatic", true)
-    fun automatic(value: Boolean) = settings.edit().putBoolean("automatic", value).apply()
+    // The installer can stop this process immediately after the user confirms an upgrade.
+    @Suppress("ApplySharedPref")
+    fun automatic(value: Boolean) {
+        check(settings.edit().putBoolean("automatic", value).commit()) { "检查设置保存失败" }
+    }
 
     private fun trusted(info: PackageInfo): Boolean {
         val signature = requireNotNull(hostInfo.signatures).single()
@@ -83,11 +87,12 @@ class ComponentManager(private val context: Context) {
         }.getOrDefault(fallback)
     }
 
+    @Suppress("ApplySharedPref")
     fun enable(id: String, enabled: Boolean) {
         val inventory = inventory()
         require(id != HOST && id in inventory.installed)
         val disabled = if (enabled) inventory.disabled - id else inventory.disabled + id
-        settings.edit().putStringSet("disabled", disabled).apply()
+        check(settings.edit().putStringSet("disabled", disabled).commit()) { "协议状态保存失败" }
     }
 
     @Synchronized

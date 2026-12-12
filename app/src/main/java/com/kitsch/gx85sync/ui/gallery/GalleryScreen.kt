@@ -1,6 +1,7 @@
 package com.kitsch.gx85sync.ui.gallery
 
 import android.content.Intent
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -35,7 +36,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,7 +79,11 @@ fun GalleryScreen(
     viewModel: GalleryViewModel = viewModel(factory = AppViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsState()
-    val pageGroups = state.pageGroups
+    val pageGroups = state.filteredGroups
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
 
     Scaffold(
         topBar = {
@@ -88,7 +92,7 @@ fun GalleryScreen(
                     Column {
                         Text("已同步相册（离线）")
                         Text(
-                            text = "第 ${state.clampedPage}/${state.totalPages} 页 · 共 ${state.filteredGroups.size} 组",
+                            text = "${pageGroups.size} 组 · ${state.visibleFiles} 个文件",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -109,37 +113,6 @@ fun GalleryScreen(
                     }
                 },
             )
-        },
-        bottomBar = {
-            if (state.filteredGroups.isNotEmpty()) {
-                Surface(tonalElevation = 4.dp) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        OutlinedButton(
-                            onClick = viewModel::prevPage,
-                            enabled = state.clampedPage > 1,
-                        ) {
-                            Text("上一页")
-                        }
-                        Text(
-                            text = "第 ${state.clampedPage} / ${state.totalPages} 页",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        OutlinedButton(
-                            onClick = viewModel::nextPage,
-                            enabled = state.clampedPage < state.totalPages,
-                        ) {
-                            Text("下一页")
-                        }
-                    }
-                }
-            }
         },
     ) { padding ->
         Column(
@@ -189,7 +162,7 @@ fun GalleryScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "暂无已同步照片（连接相机下载 JPG 或 RAW 后即可在此离线查看）",
+                            text = if (state.allGroups.isEmpty()) "暂无已同步照片" else "当前机型和格式下没有照片",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -233,9 +206,11 @@ fun GalleryScreen(
 
     state.previewGroup?.let { preview ->
         val index = pageGroups.indexOfFirst { it.key == preview.key }.coerceAtLeast(0)
+        // Keep paging stable when a background batch publishes new files.
+        val snapshot = remember(preview.key) { pageGroups to index }
         LocalPhotoViewerDialog(
-            groups = pageGroups,
-            initialIndex = index,
+            groups = snapshot.first,
+            initialIndex = snapshot.second,
             onDismiss = viewModel::closePreview,
         )
     }
@@ -291,7 +266,7 @@ private fun LocalGridCard(
                 }
             }
             Text(
-                text = group.key,
+                text = group.origin.display + " · " + group.key.takeLast(8),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -343,7 +318,7 @@ private fun LocalListRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = group.key,
+                    text = group.origin.display + " · " + group.key.takeLast(8),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

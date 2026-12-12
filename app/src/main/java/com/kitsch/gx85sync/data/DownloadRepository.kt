@@ -78,6 +78,8 @@ class DownloadRepository(
     private val _states = MutableStateFlow<Map<DownloadKey, DownloadState>>(emptyMap())
     val states: StateFlow<Map<DownloadKey, DownloadState>> = _states.asStateFlow()
     private val _queue = MutableStateFlow(QueueProgress())
+    private val _published = MutableStateFlow(0L)
+    val published = _published.asStateFlow()
     val queue: StateFlow<QueueProgress> = _queue.asStateFlow()
     private val mutex = Mutex()
     private val processing = AtomicBoolean(false)
@@ -276,6 +278,7 @@ class DownloadRepository(
             }
             try {
                 val uri = downloadOnce(task, rawTreeUri)
+                _published.update { it + 1 }
                 updateState(key, DownloadState(DownloadStatus.SAVED, uri = uri))
                 if (task.session.identityScope != IdentityScope.SESSION) settingsStore.markDownloaded(key.itemId, fileType)
                 AppLog.d("Download", "完成 ${task.label} -> $uri")

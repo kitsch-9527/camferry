@@ -93,6 +93,7 @@ fun AlbumScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onOpenLog: () -> Unit,
+    onOpenGallery: () -> Unit,
     viewModel: AlbumViewModel = viewModel(factory = AppViewModelFactory(container)),
 ) {
     val context = LocalContext.current
@@ -148,6 +149,7 @@ fun AlbumScreen(
                     TextButton(onClick = onBack) { Text("返回") }
                 },
                 actions = {
+                    TextButton(onClick = onOpenGallery) { Text("相册") }
                     TextButton(onClick = viewModel::toggleViewMode) {
                         Text(if (state.isGridMode) "列表" else "宫格")
                     }

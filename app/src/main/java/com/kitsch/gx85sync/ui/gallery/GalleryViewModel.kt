@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.data.GalleryFilter
 import com.kitsch.gx85sync.data.LocalPhotoGroup
-import com.kitsch.gx85sync.protocol.CameraPaging
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,36 +21,17 @@ data class GalleryUiState(
     val origin: camferry.PhotoOrigin? = null,
     val filter: GalleryFilter = GalleryFilter.ALL,
     val isGridMode: Boolean = true,
-    val currentPage: Int = 1,
-    val pageSize: Int = CameraPaging.DEFAULT_PAGE_SIZE,
     val previewGroup: LocalPhotoGroup? = null,
 ) {
-    val filteredGroups: List<LocalPhotoGroup>
-        get() = allGroups.filter { origin == null || it.origin == origin }.let { groups -> when (filter) {
-            GalleryFilter.ALL -> groups
-            GalleryFilter.JPG_ONLY -> groups.filter { it.hasJpg }
-            GalleryFilter.RAW_ONLY -> groups.filter { it.hasRaw }
-            GalleryFilter.PAIRED -> groups.filter { it.hasJpg && it.hasRaw }
-        } }
-
-    val totalPages: Int
-        get() {
-            val total = filteredGroups.size
-            if (total == 0) return 1
-            return (total + pageSize - 1) / pageSize
+    val filteredGroups = allGroups.filter {
+        (origin == null || it.origin == origin) && when (filter) {
+            GalleryFilter.ALL -> true
+            GalleryFilter.JPG_ONLY -> it.hasJpg
+            GalleryFilter.RAW_ONLY -> it.hasRaw
+            GalleryFilter.PAIRED -> it.hasJpg && it.hasRaw
         }
-
-    val clampedPage: Int
-        get() = currentPage.coerceIn(1, totalPages)
-
-    val pageGroups: List<LocalPhotoGroup>
-        get() {
-            val list = filteredGroups
-            if (list.isEmpty()) return emptyList()
-            val start = (clampedPage - 1) * pageSize
-            val end = minOf(start + pageSize, list.size)
-            return if (start < list.size) list.subList(start, end) else emptyList()
-        }
+    }
+    val visibleFiles = filteredGroups.sumOf { (if (it.hasJpg) 1 else 0) + (if (it.hasRaw) 1 else 0) }
 }
 
 class GalleryViewModel(
@@ -57,39 +40,50 @@ class GalleryViewModel(
     private val _state = MutableStateFlow(GalleryUiState())
     val state: StateFlow<GalleryUiState> = _state.asStateFlow()
 
+    private val refreshes = Channel<Unit>(Channel.CONFLATED)
+
     init {
         viewModelScope.launch {
             container.settingsStore.galleryGridMode.collect { grid ->
                 _state.update { it.copy(isGridMode = grid) }
             }
         }
-        refresh()
-    }
-
-    fun refresh() {
-        if (_state.value.loading) return
         viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
-            val rawTreeUri = container.settingsStore.rawTreeUri.first()
-            val groups = container.localGalleryRepository.scanAllGroups(rawTreeUri)
-            _state.update {
-                it.copy(
-                    loading = false,
-                    allGroups = groups,
-                    origin = it.origin?.takeIf { origin -> groups.any { group -> group.origin == origin } },
-                    previewGroup = null,
-                    currentPage = it.currentPage.coerceIn(1, maxOf(1, (groups.size + it.pageSize - 1) / it.pageSize)),
-                )
+            container.downloadRepository.published.collect {
+                refresh()
+                kotlinx.coroutines.delay(750)
+            }
+        }
+        viewModelScope.launch {
+            container.downloadRepository.queue.map { it.running }.distinctUntilChanged().collect { running ->
+                if (!running) refresh()
+            }
+        }
+        viewModelScope.launch {
+            for (signal in refreshes) {
+                _state.update { it.copy(loading = true) }
+                val tree = container.settingsStore.rawTreeUri.first()
+                val groups = container.localGalleryRepository.scanAllGroups(tree)
+                _state.update { current ->
+                    current.copy(
+                        loading = false,
+                        allGroups = groups,
+                        origin = current.origin?.takeIf { origin -> groups.any { it.origin == origin } },
+                        previewGroup = current.previewGroup?.let { old -> groups.find { it.key == old.key } },
+                    )
+                }
             }
         }
     }
 
+    fun refresh() { refreshes.trySend(Unit) }
+
     fun selectOrigin(origin: camferry.PhotoOrigin?) {
-        _state.update { it.copy(origin = origin, currentPage = 1, previewGroup = null) }
+        _state.update { it.copy(origin = origin, previewGroup = null) }
     }
 
     fun setFilter(filter: GalleryFilter) {
-        _state.update { it.copy(filter = filter, currentPage = 1, previewGroup = null) }
+        _state.update { it.copy(filter = filter, previewGroup = null) }
     }
 
     fun toggleViewMode() {
@@ -97,26 +91,6 @@ class GalleryViewModel(
         _state.update { it.copy(isGridMode = next) }
         viewModelScope.launch {
             container.settingsStore.setGalleryGridMode(next)
-        }
-    }
-
-    fun nextPage() {
-        _state.update { current ->
-            if (current.clampedPage < current.totalPages) {
-                current.copy(currentPage = current.clampedPage + 1)
-            } else {
-                current
-            }
-        }
-    }
-
-    fun prevPage() {
-        _state.update { current ->
-            if (current.clampedPage > 1) {
-                current.copy(currentPage = current.clampedPage - 1)
-            } else {
-                current
-            }
         }
     }
 

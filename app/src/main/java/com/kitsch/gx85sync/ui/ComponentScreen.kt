@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ComponentScreen(container: AppContainer, back: () -> Unit) {
+fun ComponentScreen(container: AppContainer, onOpenGallery: () -> Unit, back: () -> Unit) {
     val manager = container.components
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -159,6 +159,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 Text(active.origin.display, style = MaterialTheme.typography.titleMedium)
                 if (active.identityScope == IdentityScope.SESSION) Text("存储卡身份未确认，仅本次连接内去重")
                 Row {
+                    TextButton(onClick = onOpenGallery) { Text("本地相册") }
                     TextButton(onClick = { browse(active, "") }, enabled = !blocked) { Text("根目录") }
                     TextButton(enabled = !blocked, onClick = {
                         container.releaseAfterTransfers(active)
@@ -238,7 +239,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                             if (enabled && id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {
                                 container.cameraRepository.disconnect()
                             }
-                            manager.enable(id, !enabled)
+                            withContext(Dispatchers.IO) { manager.enable(id, !enabled) }
                             inventory = manager.inventory()
                         }
                     }) { Text(if (enabled) "停用" else "启用") }
@@ -282,7 +283,12 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 label = { Text("GitHub 用户名/仓库名") }, enabled = !loading)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("打开此页时每天检查一次", Modifier.weight(1f))
-                Switch(automatic, { automatic = it; manager.automatic(it) })
+                Switch(automatic, { value ->
+                    perform {
+                        withContext(Dispatchers.IO) { manager.automatic(value) }
+                        automatic = value
+                    }
+                }, enabled = !blocked)
             }
             Row {
                 Button(enabled = !blocked && repo.isNotBlank(), onClick = { refresh(true) }) { Text("检查更新") }

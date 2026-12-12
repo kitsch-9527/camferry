@@ -142,7 +142,7 @@ class DownloadService : Service() {
             .setContentTitle("CamFerry 同步完成")
             .setContentText(text)
             .setAutoCancel(true)
-            .setContentIntent(contentIntent())
+            .setContentIntent(contentIntent(savedCount > 0))
             .build()
         notifyIfAllowed(COMPLETE_NOTIFICATION_ID, notification)
     }
@@ -158,8 +158,9 @@ class DownloadService : Service() {
         runCatching { NotificationManagerCompat.from(this).notify(id, notification) }
     }
 
-    private fun contentIntent(): PendingIntent {
+    private fun contentIntent(gallery: Boolean = false): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
+            if (gallery) action = MainActivity.SHOW_GALLERY
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
