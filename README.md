@@ -60,8 +60,11 @@ python3 scripts/release.py build 1.0.0
 <a id="support"></a>
 ## ☕ 请我喝杯咖啡
 
-如果影渡让你传照片更方便，欢迎用微信扫码请我喝杯咖啡，支持后续开发和更多机型适配。赞赏完全自愿，不影响任何功能。
+如果影渡让你的摄影生活更方便，欢迎请我喝杯咖啡。
 
-<a href="site/images/wechat-support.png"><img src="site/images/wechat-support.png" width="320" alt="影渡作者的微信赞赏码，点击查看原图"></a>
+你的支持将用于持续开发和更多相机的适配。
 
-手机上可保存图片，再用微信「扫一扫」从相册识别。感谢你的支持！
+<p align="center">
+  <a href="site/images/wechat-qr.png"><img src="site/images/wechat-qr.png" width="220" alt="微信赞赏码，点击查看原图"></a><br>
+  微信扫码赞赏，或保存图片后用微信「扫一扫」从相册识别。
+</p>
