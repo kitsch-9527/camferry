@@ -68,6 +68,21 @@ class ComponentManager(private val context: Context) {
             settings.getStringSet("disabled", emptySet()).orEmpty().toSet())
     }
 
+    fun profile(id: String): ConnectionProfile {
+        val info = pm.getPackageInfo(id, flags)
+        require(trusted(info) && !describe(info).isHost)
+        val meta = requireNotNull(info.applicationInfo?.metaData)
+        val fallback = ConnectionProfile.legacy(id)
+        return runCatching {
+            val profile = ConnectionProfile(id, meta.getString("camferry.model") ?: fallback.model,
+                meta.getString("camferry.label") ?: fallback.label,
+                meta.getString("camferry.defaultAddress") ?: fallback.defaultAddress,
+                meta.getString("camferry.addressKind")?.let(AddressKind::valueOf) ?: fallback.kind)
+            profile.normalize("")
+            profile
+        }.getOrDefault(fallback)
+    }
+
     fun enable(id: String, enabled: Boolean) {
         val inventory = inventory()
         require(id != HOST && id in inventory.installed)
@@ -82,7 +97,7 @@ class ComponentManager(private val context: Context) {
             "请填写 GitHub 用户名/仓库名"
         }
         val channel = context.getString(com.kitsch.gx85sync.R.string.catalog_channel)
-        val cacheKey = "catalog-$channel-${hostInfo.versionCode}"
+        val cacheKey = "catalog-$repo-$channel-${hostInfo.versionCode}"
         val cached = settings.getString(cacheKey, null)
         val elapsed = System.currentTimeMillis() - settings.getLong("checked", 0)
         if (!force && repo == repository && cached != null && (!automatic || elapsed in 0 until 86_400_000)) {

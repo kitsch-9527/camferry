@@ -1,6 +1,8 @@
 package com.kitsch.gx85sync.ui.gallery
 
 import android.content.Intent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -145,6 +147,18 @@ fun GalleryScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            val origins = remember(state.allGroups) { state.allGroups.map { it.origin }.distinct().sortedBy { it.display } }
+            if (origins.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = state.origin == null, onClick = { viewModel.selectOrigin(null) },
+                        label = { Text("全部机型") })
+                    origins.forEach { origin ->
+                        FilterChip(selected = state.origin == origin, onClick = { viewModel.selectOrigin(origin) },
+                            label = { Text(origin.display) })
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -453,14 +467,14 @@ private fun LocalPhotoViewerDialog(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = activeFile?.displayName ?: group.key,
+                        text = group.origin.display,
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${pagerState.currentPage + 1}/${groups.size} · ${if (activeFile?.type == DownloadFileType.RW2) "RAW 预览" else "JPG 原图"} · ${formatBytes(activeFile?.sizeBytes ?: 0L)}",
+                        text = "${pagerState.currentPage + 1}/${groups.size} · ${if (activeFile?.type == DownloadFileType.RW2) "RAW 预览" else "JPEG"} · ${formatBytes(activeFile?.sizeBytes ?: 0L)}",
                         color = Color.LightGray,
                         style = MaterialTheme.typography.labelSmall,
                     )

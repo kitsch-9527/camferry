@@ -1,6 +1,8 @@
 package com.kitsch.gx85sync.ui.album
 
 import android.net.Uri
+import camferry.ConnectionProfile
+import camferry.origin
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -120,7 +122,8 @@ class AlbumViewModel(
                 }
                 val uris = buildMap {
                     for (id in ids) {
-                        val name = MediaItem.displayNameForId(id, DownloadFileType.JPG).uppercase(Locale.US)
+                        if (!id.matches(Regex("[a-f0-9]{64}"))) continue
+                        val name = ConnectionProfile.gx85.origin.fileName(id,"JPG").uppercase(Locale.US)
                         byName[name]?.let { put(id, it) }
                     }
                 }

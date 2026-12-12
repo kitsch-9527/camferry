@@ -24,6 +24,7 @@ import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.data.DownloadKey
 import com.kitsch.gx85sync.platform.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +45,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var session by remember { mutableStateOf<Session?>(null) }
-    var address by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<ConnectionProfile?>(null) }
     var page by remember { mutableStateOf<Page?>(null) }
     var folder by remember { mutableStateOf("") }
     var activating by remember { mutableStateOf<String?>(null) }
@@ -67,8 +68,16 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
         }
     }
     fun connectPlugin(id: String) = perform {
+        if (downloads.busy) error("请等待传输完成")
+        container.settingsStore.selectPlugin(id)
+        container.cameraRepository.disconnect()
+        page = null
+        folder = ""
         val remote = ProviderAdapter(id, context.contentResolver, manager, context)
-        val connected = withContext(Dispatchers.IO) { remote.connect(address) }
+        val connected = withContext(Dispatchers.IO) {
+            val profile = manager.profile(id)
+            remote.connect(container.settingsStore.address(profile).first())
+        }
         session = connected
         downloads.recover(connected)
         folder = ""
@@ -134,7 +143,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        if (repo.isNotBlank()) refresh(false)
+        if (automatic && repo.isNotBlank()) refresh(false)
     }
     Scaffold(topBar = {
         TopAppBar(title = { Text("应用与协议") }, navigationIcon = {
@@ -147,7 +156,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             if (message.isNotBlank()) Text(message)
             val active = session
             if (active != null) {
-                Text(active.source.adapter, style = MaterialTheme.typography.titleMedium)
+                Text(active.origin.display, style = MaterialTheme.typography.titleMedium)
                 if (active.identityScope == IdentityScope.SESSION) Text("存储卡身份未确认，仅本次连接内去重")
                 Row {
                     TextButton(onClick = { browse(active, "") }, enabled = !blocked) { Text("根目录") }
@@ -189,22 +198,26 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             Text("CamFerry · 构建 ${inventory.host.version}", style = MaterialTheme.typography.titleLarge)
             Text("已安装协议")
             val plugins = inventory.installed.values.filterNot { it.isHost }
-            if (plugins.isNotEmpty()) {
-                OutlinedTextField(address, { address = it }, label = { Text("设备 IP 或 Sony 描述地址（可选）") })
-            }
             plugins.forEach { plugin ->
                 val id = plugin.packageId
                 val enabled = id !in inventory.disabled
-                val name = when (id.removePrefix(PREFIX)) {
-                    "sony" -> "Sony α7S · 发送到智能手机（实验）"
-                    "ezshare" -> "ezShare · 无线存储卡（实验）"
-                    else -> id.removePrefix(PREFIX)
+                val profile = remember(plugin) { manager.profile(id) }
+                val address by remember(profile) { container.settingsStore.address(profile) }
+                    .collectAsState(initial = profile.defaultAddress)
+                val experimental = if (id == PREFIX+"sony" || id == PREFIX+"ezshare") " · 实验" else ""
+                Text("${profile.label}$experimental · 构建 ${plugin.version}")
+                if (profile.kind != AddressKind.NONE) {
+                    TextButton(enabled = !blocked, onClick = { editing = profile }) {
+                        Text("连接设置 · ${address.ifBlank { "默认地址" }}")
+                    }
                 }
-                Text("$name · 构建 ${plugin.version}")
                 Row {
                     Button(enabled = !blocked && inventory.enabled(id), onClick = {
                         if (id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {
-                            back()
+                            scope.launch {
+                                container.settingsStore.selectPlugin(id)
+                                back()
+                            }
                             return@Button
                         }
                         val intent = Intent("dev.camferry.ACTIVATE").setPackage(id)
@@ -234,6 +247,34 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                         context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$id")))
                     }) { Text("删除协议") }
                 }
+            }
+            editing?.let { profile ->
+                val saved by remember(profile) { container.settingsStore.address(profile) }
+                    .collectAsState(initial = profile.defaultAddress)
+                var input by remember(profile, saved) { mutableStateOf(saved) }
+                val error = runCatching { profile.normalize(input) }.exceptionOrNull()?.message
+                AlertDialog(onDismissRequest = { editing = null },
+                    title = { Text("${profile.label} 连接设置") },
+                    text = {
+                        Column {
+                            Text(profile.model)
+                            OutlinedTextField(input, { input = it }, singleLine = true,
+                                label = { Text(if (profile.kind == AddressKind.DESCRIPTION) "IP 或设备描述地址" else "设备地址") },
+                                isError = error != null)
+                            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { input = "" }) { Text("恢复默认 ${profile.defaultAddress}") }
+                        }
+                    },
+                    confirmButton = {
+                        Button(enabled = error == null && !blocked, onClick = {
+                            val value = input
+                            perform {
+                                container.settingsStore.setAddress(profile, value)
+                                editing = null
+                            }
+                        }) { Text("保存") }
+                    },
+                    dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } })
             }
             HorizontalDivider()
             Text("更新来源", style = MaterialTheme.typography.titleMedium)

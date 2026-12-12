@@ -37,6 +37,7 @@ data class LocalPhotoGroup(
     val raw: LocalMediaFile?,
     val primaryDateMillis: Long,
 ) {
+    val origin get() = camferry.PhotoOrigin.parse(thumbnailFile?.displayName.orEmpty())
     val hasJpg: Boolean get() = jpg != null
     val hasRaw: Boolean get() = raw != null
     val formatBadge: String
@@ -229,7 +230,8 @@ class LocalGalleryRepository(
         fun groupFiles(files: List<LocalMediaFile>): List<LocalPhotoGroup> {
             val byKey = LinkedHashMap<String, Pair<LocalMediaFile?, LocalMediaFile?>>()
             for (file in files) {
-                val key = baseKey(file.displayName)
+                val key = if (camferry.PhotoOrigin.parse(file.displayName) == camferry.PhotoOrigin.unknown)
+                    baseKey(file.displayName) else file.displayName.substringBeforeLast('.')
                 val existing = byKey[key]
                 byKey[key] = when (file.type) {
                     DownloadFileType.JPG -> (existing?.first ?: file) to existing?.second

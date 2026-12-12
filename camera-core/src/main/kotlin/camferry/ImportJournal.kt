@@ -12,6 +12,7 @@ data class ImportRecord(
 
 /** One atomic record per original. No credentials, session tokens or network URLs. */
 class ImportJournal(private val dir: File) {
+    private val magic = 0x43464a42 // CFJB
     private fun file(key: ResourceKey) = File(dir, key.digest() + ".job")
 
     @Synchronized fun store(job: ImportRecord) {
@@ -20,6 +21,8 @@ class ImportJournal(private val dir: File) {
         val tmp = File(dir, target.name + ".tmp")
         FileOutputStream(tmp).use { stream ->
             val out = DataOutputStream(stream)
+            out.writeInt(magic)
+            out.writeInt(1)
             with(job.resource) {
                 listOf(source.adapter, source.device, source.storage, folder, objectId, generation,
                     variant, job.format, job.name, job.label, job.itemId, job.pending).forEach(out::writeUTF)
@@ -48,6 +51,7 @@ class ImportJournal(private val dir: File) {
         dir.listFiles().orEmpty().filter { it.extension == "job" }.sortedBy { it.lastModified() }.mapNotNull { f ->
             try {
                 DataInputStream(f.inputStream().buffered()).use { input ->
+                    require(input.readInt() == magic && input.readInt() == 1)
                     val s = Source(input.readUTF(), input.readUTF(), input.readUTF())
                     if (!accept(s)) return@use null
                     val key = ResourceKey(s, input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF())

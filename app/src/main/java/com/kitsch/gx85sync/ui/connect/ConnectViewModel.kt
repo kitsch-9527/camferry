@@ -57,6 +57,14 @@ class ConnectViewModel(
             }
         }
         viewModelScope.launch {
+            container.settingsStore.selectedPlugin.collect { id ->
+                if (id != com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {
+                    connection?.cancel()
+                    _state.update { it.copy(camera = null, loading = false, session = SessionStatus(), error = null) }
+                }
+            }
+        }
+        viewModelScope.launch {
             container.settingsStore.cameraIp.collect { ip ->
                 container.networkMonitor.startMonitoring(ip)
             }
@@ -98,6 +106,7 @@ class ConnectViewModel(
         manualDisconnect = false
         connection?.cancel()
         connection = viewModelScope.launch {
+            if (container.settingsStore.selectedPlugin.first() != com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) return@launch
             val link = container.networkMonitor.state.value
             if (!link.connected) {
                 container.networkMonitor.refresh(link.cameraIp)

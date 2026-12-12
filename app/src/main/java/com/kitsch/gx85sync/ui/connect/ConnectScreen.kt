@@ -64,6 +64,7 @@ fun ConnectScreen(
     val state by viewModel.state.collectAsState()
     val logs by AppLog.lines.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val activation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.refresh()
     }
@@ -74,11 +75,13 @@ fun ConnectScreen(
             return
         }
         val intent = android.content.Intent("dev.camferry.ACTIVATE").setPackage(id)
-        if (intent.resolveActivity(context.packageManager) != null) activation.launch(intent)
-        else viewModel.refresh()
+        scope.launch {
+            container.settingsStore.selectPlugin(id)
+            if (intent.resolveActivity(context.packageManager) != null) activation.launch(intent)
+            else viewModel.refresh()
+        }
     }
     var notices by remember { mutableStateOf(emptyList<String>()) }
-    val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
             val manager = container.components
@@ -159,7 +162,7 @@ fun ConnectScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("相机连接", style = MaterialTheme.typography.titleMedium)
+                    Text("GX85 相机连接", style = MaterialTheme.typography.titleMedium)
                     val status = when {
                         state.loading -> "检测中…"
                         state.camera != null -> "已连接"

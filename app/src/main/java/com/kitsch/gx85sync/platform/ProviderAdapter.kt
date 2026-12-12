@@ -26,7 +26,7 @@ class ProviderAdapter(
         val token = response.getString("session").also { require(it.isNotBlank()) }
         val scope = IdentityScope.valueOf(response.optString("identityScope", "STABLE"))
         val source = Source(id, response.getString("device"), response.getString("storage"))
-        return RemoteSession(source.scoped(scope, token), token, scope, response.optBoolean("boundTransfer"))
+        return RemoteSession(source.scoped(scope, token), token, scope, components.profile(id).origin, response.optBoolean("boundTransfer"))
     }
 
     private fun request(method: String, args: Bundle): JSONObject {
@@ -40,6 +40,7 @@ class ProviderAdapter(
         override val source: Source,
         override val sessionId: String,
         override val identityScope: IdentityScope,
+        override val origin: PhotoOrigin,
         private val boundTransfer: Boolean,
     ) : Session {
         @Volatile private var closed = false

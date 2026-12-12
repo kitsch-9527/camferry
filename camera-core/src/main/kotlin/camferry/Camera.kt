@@ -76,6 +76,7 @@ fun Asset.canImport(): Boolean = when (role) {
 fun Media.importable(): List<Asset> = if (kind == Kind.PHOTO) assets.filter { it.canImport() } else emptyList()
 
 interface Session : Closeable {
+    val origin: PhotoOrigin get() = ConnectionProfile.legacy(source.adapter).origin
     val identityScope: IdentityScope get() = IdentityScope.STABLE
     suspend fun prepare(keys: List<ResourceKey>) {
         require(keys.all { it.source == source })

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 data class GalleryUiState(
     val loading: Boolean = false,
     val allGroups: List<LocalPhotoGroup> = emptyList(),
+    val origin: camferry.PhotoOrigin? = null,
     val filter: GalleryFilter = GalleryFilter.ALL,
     val isGridMode: Boolean = true,
     val currentPage: Int = 1,
@@ -23,12 +24,12 @@ data class GalleryUiState(
     val previewGroup: LocalPhotoGroup? = null,
 ) {
     val filteredGroups: List<LocalPhotoGroup>
-        get() = when (filter) {
-            GalleryFilter.ALL -> allGroups
-            GalleryFilter.JPG_ONLY -> allGroups.filter { it.hasJpg }
-            GalleryFilter.RAW_ONLY -> allGroups.filter { it.hasRaw }
-            GalleryFilter.PAIRED -> allGroups.filter { it.hasJpg && it.hasRaw }
-        }
+        get() = allGroups.filter { origin == null || it.origin == origin }.let { groups -> when (filter) {
+            GalleryFilter.ALL -> groups
+            GalleryFilter.JPG_ONLY -> groups.filter { it.hasJpg }
+            GalleryFilter.RAW_ONLY -> groups.filter { it.hasRaw }
+            GalleryFilter.PAIRED -> groups.filter { it.hasJpg && it.hasRaw }
+        } }
 
     val totalPages: Int
         get() {
@@ -58,7 +59,7 @@ class GalleryViewModel(
 
     init {
         viewModelScope.launch {
-            container.settingsStore.albumGridMode.collect { grid ->
+            container.settingsStore.galleryGridMode.collect { grid ->
                 _state.update { it.copy(isGridMode = grid) }
             }
         }
@@ -75,21 +76,27 @@ class GalleryViewModel(
                 it.copy(
                     loading = false,
                     allGroups = groups,
+                    origin = it.origin?.takeIf { origin -> groups.any { group -> group.origin == origin } },
+                    previewGroup = null,
                     currentPage = it.currentPage.coerceIn(1, maxOf(1, (groups.size + it.pageSize - 1) / it.pageSize)),
                 )
             }
         }
     }
 
+    fun selectOrigin(origin: camferry.PhotoOrigin?) {
+        _state.update { it.copy(origin = origin, currentPage = 1, previewGroup = null) }
+    }
+
     fun setFilter(filter: GalleryFilter) {
-        _state.update { it.copy(filter = filter, currentPage = 1) }
+        _state.update { it.copy(filter = filter, currentPage = 1, previewGroup = null) }
     }
 
     fun toggleViewMode() {
         val next = !_state.value.isGridMode
         _state.update { it.copy(isGridMode = next) }
         viewModelScope.launch {
-            container.settingsStore.setAlbumGridMode(next)
+            container.settingsStore.setGalleryGridMode(next)
         }
     }
 

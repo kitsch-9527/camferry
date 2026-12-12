@@ -2,6 +2,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application android:usesCleartextTraffic="true" android:label="${label}" android:allowBackup="false">
+        <meta-data android:name="camferry.model" android:value="${model}"/>
+        <meta-data android:name="camferry.label" android:value="${protocolLabel}"/>
+        <meta-data android:name="camferry.defaultAddress" android:value="${defaultAddress}"/>
+        <meta-data android:name="camferry.addressKind" android:value="${addressKind}"/>
         <meta-data android:name="camferry.minApi" android:value="1"/>
         <meta-data android:name="camferry.maxApi" android:value="1"/>
         <meta-data android:name="camferry.minHost" android:value="8"/>

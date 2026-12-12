@@ -112,7 +112,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("相机地址", style = MaterialTheme.typography.titleMedium)
+                    Text("GX85 相机地址", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = ip,
                         onValueChange = { ip = it },
@@ -136,7 +136,11 @@ fun SettingsScreen(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    container.settingsStore.setCameraIp(ip)
+                                    val failure = runCatching { container.settingsStore.setCameraIp(ip) }.exceptionOrNull()
+                                    if (failure != null) {
+                                        android.widget.Toast.makeText(context, failure.message, android.widget.Toast.LENGTH_SHORT).show()
+                                        return@launch
+                                    }
                                     onBack()
                                 }
                             },
@@ -167,7 +171,7 @@ fun SettingsScreen(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("官方 App 模式（accctrl）", style = MaterialTheme.typography.titleMedium)
+                            Text("GX85 官方 App 模式（accctrl）", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "向相机发送 accctrl 请求，模拟官方 Image App。相机会弹“接受远程控制”，按允许/OK。若相机在 Playback on TV 模式，可以关闭。",
                                 style = MaterialTheme.typography.bodySmall,
@@ -192,7 +196,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("默认下载格式", style = MaterialTheme.typography.titleMedium)
+                    Text("GX85 默认下载格式", style = MaterialTheme.typography.titleMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -223,7 +227,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("RAW (RW2) 下载路径", style = MaterialTheme.typography.titleMedium)
+                    Text("GX85 RAW (RW2) 下载路径", style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = SettingsStore.formatTreeUriPath(rawTreeUri),
                         style = MaterialTheme.typography.bodyMedium,

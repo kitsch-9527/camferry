@@ -89,7 +89,7 @@ class DownloadRepository(
             item.availableTypes(format).map { type ->
                 val resource = ResourceKey(source, "", item.remoteId, item.generation, type.extension)
                 require(resource.mediaId() == item.id) { "相机已切换，请刷新相册" }
-                val record = ImportRecord(resource, type.extension, item.displayNameFor(type),
+                val record = ImportRecord(resource, type.extension, session.origin.fileName(item.id,type.extension),
                     "${item.title}.${type.extension}", null, item.id, true)
                 task(record, session)
             }
@@ -104,7 +104,7 @@ class DownloadRepository(
             require(asset.canImport() && session.source == asset.key.source)
             val type = DownloadFileType.entries.first { it.extension == asset.deliveredFormat }
             val id = asset.key.digest()
-            val name = "CF_$id.${type.extension}"
+            val name = session.origin.fileName(id,type.extension)
             task(ImportRecord(asset.key, type.extension, name, name, asset.size, id, false),session)
         }
         submit(tasks)
