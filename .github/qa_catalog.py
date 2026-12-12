@@ -31,9 +31,9 @@ def artifact(name, version):
     }
 
 
-artifact("host", 8)
-for version in (8, 9):
-    components = [artifact("host", 9)] + [artifact(name, version - 7) for name in ("demo", "gx85", "sony", "ezshare")]
+artifact("host", 9)
+for version in (9, 10):
+    components = [artifact("host", 10)] + [artifact(name, version - 8) for name in ("demo", "gx85", "sony", "ezshare")]
     catalog = {"schema": 1, "components": components}
     (directory / f"catalog-{version}.json").write_text(json.dumps(catalog, indent=2))
 assert len(signers) == 1

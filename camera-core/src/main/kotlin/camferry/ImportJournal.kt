@@ -22,7 +22,7 @@ class ImportJournal(private val dir: File) {
         FileOutputStream(tmp).use { stream ->
             val out = DataOutputStream(stream)
             out.writeInt(magic)
-            out.writeInt(1)
+            out.writeInt(2)
             with(job.resource) {
                 listOf(source.adapter, source.device, source.storage, folder, objectId, generation,
                     variant, job.format, job.name, job.label, job.itemId, job.pending).forEach(out::writeUTF)
@@ -31,6 +31,7 @@ class ImportJournal(private val dir: File) {
             out.writeBoolean(job.camera)
             out.writeBoolean(job.tree)
             out.writeLong(job.written)
+            out.writeUTF(job.resource.digest())
             stream.fd.sync()
         }
         Files.move(tmp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
@@ -51,7 +52,9 @@ class ImportJournal(private val dir: File) {
         dir.listFiles().orEmpty().filter { it.extension == "job" }.sortedBy { it.lastModified() }.mapNotNull { f ->
             try {
                 DataInputStream(f.inputStream().buffered()).use { input ->
-                    require(input.readInt() == magic && input.readInt() == 1)
+                    require(input.readInt() == magic)
+                    val version = input.readInt()
+                    require(version in 1..2)
                     val s = Source(input.readUTF(), input.readUTF(), input.readUTF())
                     if (!accept(s)) return@use null
                     val key = ResourceKey(s, input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF())
@@ -61,10 +64,12 @@ class ImportJournal(private val dir: File) {
                     val label = input.readUTF()
                     val id = input.readUTF()
                     val pending = input.readUTF()
-                    ImportRecord(key, format, name, label, input.readLong().takeIf { it >= 0 },
+                    val record = ImportRecord(key, format, name, label, input.readLong().takeIf { it >= 0 },
                         id, input.readBoolean(), pending, input.readBoolean(), input.readLong())
+                    if (version == 2) require(input.readUTF() == key.digest())
+                    record
                 }
-            } catch (_: EOFException) { null }
+            } catch (_: IOException) { null }
               catch (_: IllegalArgumentException) { null }
         }
 }

@@ -16,6 +16,6 @@ for attempt in {1..45}; do
     if device shell ip route | grep -q wlan0; then break; fi
     sleep 1
 done
-result=$(device shell am instrument -w com.kitsch.gx85sync.test/androidx.test.runner.AndroidJUnitRunner)
+result=$(device shell am instrument -w -e class com.kitsch.gx85sync.TransferTest com.kitsch.gx85sync.test/androidx.test.runner.AndroidJUnitRunner)
 printf '%s\n' "$result"
 grep -Eq 'OK \([1-9][0-9]* tests\)' <<<"$result"

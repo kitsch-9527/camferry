@@ -2,43 +2,89 @@ name: Android upgrade rehearsal
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+env:
+  TAG: qa-${{ github.run_id }}-${{ github.run_attempt }}
 jobs:
-  rehearsal:
+  build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      TAG: qa-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: 7698c54c9fd0ae69edf9e780b5308da7c89628e0
+          path: baseline
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build both generations with one temporary debug certificate
+      - name: Build launch baseline and candidate with the same QA signer
         run: |
           mkdir -p release
           for generation in 1 2; do
-            build=$((generation + 7))
-            ./gradlew --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PtransferVersion="$generation" -PgxVersion="$generation" -PdemoVersion="$generation" \
-              :camera-core:test :app:testDebugUnitTest :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "release/host-$build.apk"
-            cp plugins/gx85/build/outputs/apk/debug/gx85-provider-debug.apk "release/gx85-$generation.apk"
+            build=$((generation + 8))
+            root=baseline
+            if [[ "$generation" == 2 ]]; then root=.; fi
+            ./gradlew -p "$root" --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PtransferVersion="$generation" -PgxVersion="$generation" -PdemoVersion="$generation" \
+              :camera-core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
+            cp "$root/app/build/outputs/apk/debug/app-debug.apk" "release/host-$build.apk"
+            cp "$root/plugins/gx85/build/outputs/apk/debug/gx85-provider-debug.apk" "release/gx85-$generation.apk"
             for protocol in sony ezshare; do
-              cp "plugins/transfer/build/outputs/apk/$protocol/debug/transfer-provider-$protocol-debug.apk" "release/$protocol-$generation.apk"
+              cp "$root/plugins/transfer/build/outputs/apk/$protocol/debug/transfer-provider-$protocol-debug.apk" "release/$protocol-$generation.apk"
             done
-            cp examples/provider/build/outputs/apk/debug/demo-provider-debug.apk "release/demo-$generation.apk"
+            cp "$root/examples/provider/build/outputs/apk/debug/demo-provider-debug.apk" "release/demo-$generation.apk"
           done
-      - name: Verify packages and generate isolated catalogs
-        run: |
+          cp app/build/outputs/apk/androidTest/debug/*.apk m1-tests.apk
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
           python3 .github/qa_catalog.py
-      - name: Publish test channel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1
+          path: |
+            release/
+            m1-tests.apk
+          retention-days: 7
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 34]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: m1
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.api >= 34 && 'x86_64' || 'x86' }}
+          target: default
+          script: bash scripts/test-m1.sh "$(adb get-serialno)"
+  publish:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: m1
+      - name: Publish isolated QA channel
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease \
-            --title "CamFerry Android QA $TAG" \
-            --notes "仅用于升级验证。使用独立测试包名和本次构建专用证书。先安装 host-8，再从应用内安装 gx85-1 或 demo-1、升级 host-9 后更新协议。Sony 和 ezShare 为实验插件。"
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "CamFerry M1 QA $TAG" \
+            --notes "仅限独立测试环境。同轮签名，先安装 host-9 和各协议 1，再升级 host-10 和协议 2。Sony 和 ezShare 为实验插件。"

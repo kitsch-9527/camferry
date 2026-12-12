@@ -20,8 +20,8 @@ android {
         manifestPlaceholders["appLabel"] = if (testChannel.isEmpty()) "CamFerry" else "CamFerry 测试"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (testChannel.isEmpty()) 9 else testBuild
-        versionName = if (testChannel.isEmpty()) "0.4.0" else "0.4.0-test.$testBuild"
+        versionCode = if (testChannel.isEmpty()) 10 else testBuild
+        versionName = if (testChannel.isEmpty()) "0.4.1" else "0.4.1-test.$testBuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
