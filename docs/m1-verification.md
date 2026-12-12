@@ -1,6 +1,6 @@
 # M1 · 首发后的数据与插件升级验证
 
-2026-12-12 · [候选提交](https://github.com/kitsch-9527/camferry/commit/bdb8cf8) · [构建与四版本回归](https://github.com/kitsch-9527/camferry/actions/runs/48963861766) · [常规检查](https://github.com/kitsch-9527/camferry/actions/runs/48963858935) · [QA 预发布](https://github.com/kitsch-9527/camferry/releases/tag/qa-48963861766-1)
+2026-12-12 · [候选提交](https://github.com/kitsch-9527/camferry/commit/bdb8cf8) · [构建与四版本回归](https://github.com/kitsch-9527/camferry/actions/runs/48963861766) · [常规检查](https://github.com/kitsch-9527/camferry/actions/runs/48963858935) · [QA 预发布](https://github.com/kitsch-9527/camferry/actions/runs/48963861766)
 
 ## 验证边界
 
