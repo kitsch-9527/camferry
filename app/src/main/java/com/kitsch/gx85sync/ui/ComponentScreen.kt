@@ -46,7 +46,8 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
     var address by remember { mutableStateOf("") }
     var page by remember { mutableStateOf<Page?>(null) }
     var folder by remember { mutableStateOf("") }
-    val blocked = loading || queue.running || queue.remaining > 0
+    var activating by remember { mutableStateOf<String?>(null) }
+    val blocked = activating != null || loading || queue.running || queue.remaining > 0
 
     fun perform(action: suspend () -> Unit) {
         if (loading) return
@@ -63,6 +64,19 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 loading = false
             }
         }
+    }
+    fun connectPlugin(id: String) = perform {
+        val remote = ProviderAdapter(id, context.contentResolver, manager)
+        val connected = withContext(Dispatchers.IO) { remote.connect(address) }
+        session = connected
+        folder = ""
+        page = withContext(Dispatchers.IO) { connected.list("", null, 30) }
+    }
+    val activate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = activating
+        activating = null
+        if (id != null && result.resultCode == android.app.Activity.RESULT_OK) connectPlugin(id)
+        else message = "协议启动已取消"
     }
     fun refresh(force: Boolean) = perform {
         releases = withContext(Dispatchers.IO) { manager.catalog(repo.trim(), force) }
@@ -161,12 +175,17 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 Text("${id.removePrefix(PREFIX)} · 构建 ${plugin.version}")
                 Row {
                     Button(enabled = !blocked && inventory.enabled(id), onClick = {
-                        perform {
-                            val remote = ProviderAdapter(id, context.contentResolver, manager)
-                            val connected = withContext(Dispatchers.IO) { remote.connect(address) }
-                            session = connected
-                            folder = ""
-                            page = withContext(Dispatchers.IO) { connected.list("", null, 30) }
+                        val intent = Intent("dev.camferry.ACTIVATE").setPackage(id)
+                        val target = intent.resolveActivity(context.packageManager)
+                        if (target == null) connectPlugin(id)
+                        else {
+                            activating = id
+                            try {
+                                activate.launch(intent.setComponent(target))
+                            } catch (error: RuntimeException) {
+                                activating = null
+                                message = "无法启动协议，请检查系统启动限制"
+                            }
                         }
                     }) { Text("连接") }
                     TextButton(enabled = !blocked, onClick = {
