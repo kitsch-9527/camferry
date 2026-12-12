@@ -8,13 +8,13 @@
 | Sony ILCE-7S 固件 3.20 | JPG 原图、机身从 RAW 转换的 JPG | 等待真机导入复核 |
 | ez Share 实体卡 | JPG、ARW 原件 | 等待实卡导入复核 |
 
-本轮使用 OPPO Find N2（Android API 36）。安装阶段发现原内部测试主应用与 GX85 插件的签名和发布包不同，系统拒绝覆盖安装。三台设备的导入结果将在使用下列文件完成验收后更新。
+OPPO Find N2（Android API 36）已安装本轮主程序。已从插件管理打开随附插件，确认弹窗显示机型和 APK 版本，例如「安装 ezShare 插件 · 1.0.0」。相机导入结果见上表。
 
 ## 待验收 APK 的 SHA-256
 
 ```text
-3f9387b7d562fc4125bea05670c14e3772b6aade960f0fc81730e4dedc89d4ec  CamFerry-1.0.0.apk
-e4275fddb35514268e7d01b1e2f26f42c3ab02b6d5f5bbbd16fc2d4db1b7bc9d  gx85-1.0.0.apk
-7198cb93095344c4421bd3763fcbb8220011127355ae842036b420948d6e411b  sony-1.0.0.apk
-6954a0d20940fc3de422928403dcea277f2fb4738a285ed37823b7dc87ae3d61  ezshare-1.0.0.apk
+978ae5c43f1da31f57d6baaaf33f8166f875e6c49212ea9a94cc336e04cff354  CamFerry-1.0.0.apk
+b224ae8b80dedb5fb05f8c493081f2ef7255c63dbb5740b0c93ff7e8ca43d4e8  gx85-1.0.0.apk
+9c0e26ffbb72130706872a4750faec000ed404acf51d8d37f0f47ef772fa4c38  sony-1.0.0.apk
+bdae246ddb8d9de128518a0c01dfdceb462edfe4ea980756af9400935b1ce56e  ezshare-1.0.0.apk
 ```
