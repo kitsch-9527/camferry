@@ -160,7 +160,7 @@ fun ConnectScreen(
                         else -> "未连接"
                     }
                     InfoRow("状态", status)
-                    InfoRow("Wi-Fi", state.network.ssid ?: "未连接/未知")
+                    InfoRow("Wi-Fi", state.network.ssid ?: if (state.network.connected) "已连接（名称不可用）" else "未连接相机网络")
                     InfoRow("手机 IP", state.network.phoneIp ?: "-")
                     InfoRow("相机 IP", state.cameraIp)
                     InfoRow("相机型号", state.camera?.displayName ?: "-")

@@ -28,7 +28,6 @@ import kotlinx.coroutines.withContext
 
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var workerJob: Job? = null
     private var notificationJob: Job? = null
 
     private val repository: DownloadRepository
@@ -48,15 +47,13 @@ class DownloadService : Service() {
                 }
             }
         }
-        if (workerJob?.isActive != true) {
-            workerJob = scope.launch {
+        scope.launch {
                 repository.processQueue()
                 withContext(Dispatchers.Main) {
+                    if (!stopSelfResult(startId)) return@withContext
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     postCompletionNotification()
-                    stopSelfResult(startId)
                 }
-            }
         }
         return START_NOT_STICKY
     }

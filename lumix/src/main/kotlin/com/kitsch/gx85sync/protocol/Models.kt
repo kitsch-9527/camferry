@@ -55,6 +55,7 @@ data class MediaItem(
     val largeThumbnailUrl: String? = null,
     val rawUrl: String? = null,
     val rawProtocolInfo: String? = null,
+    val generation: String = title,
 ) {
     val panasonicPn: String?
         get() = extractPn(protocolInfo)

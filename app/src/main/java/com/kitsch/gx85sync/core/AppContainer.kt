@@ -39,11 +39,19 @@ class AppContainer(context: Context) {
         dlnaClient = dlnaClient,
         http = Http.client,
     )
+    fun source() = cameraRepository.camera.value?.let {
+        camferry.Source("dev.camferry.plugin.gx85", requireNotNull(it.udn ?: it.friendlyName), "card")
+    }
+
     val downloadRepository = DownloadRepository(
         context = appContext,
         settingsStore = settingsStore,
         mediaStore = mediaStore,
-        openOriginal = ::openLumixOriginal,
+        cameraSource = ::source,
+        openOriginal = { key ->
+            val item = cameraRepository.browseAll().items.single { it.id == key.objectId && it.generation == key.generation }
+            openLumixOriginal(requireNotNull(item.urlFor(com.kitsch.gx85sync.protocol.DownloadFileType.valueOf(key.variant))))
+        },
         ensureNetwork = {
             val cameraIp = cameraRepository.camera.value?.host ?: Gx85Defaults.CAMERA_IP
             networkMonitor.refresh(cameraIp).connected

@@ -59,7 +59,7 @@ private class DownloadTask(
     val label: String,
     val displayName: String,
     val expectedSize: Long?,
-    val needsCameraNetwork: Boolean,
+    val record: ImportRecord,
     val open: suspend () -> Transfer,
 )
 
@@ -67,10 +67,12 @@ class DownloadRepository(
     context: Context,
     private val settingsStore: SettingsStore,
     private val mediaStore: MediaStoreWriter,
-    private val openOriginal: (String) -> Transfer,
+    private val cameraSource: () -> Source?,
+    private val openOriginal: suspend (ResourceKey) -> Transfer,
     private val ensureNetwork: suspend () -> Boolean,
 ) {
     private val appContext = context.applicationContext
+    private val journal = ImportJournal(java.io.File(appContext.noBackupFilesDir, "imports"))
     private val pending = LinkedHashSet<DownloadTask>()
     private val pendingLock = Any()
     private val _states = MutableStateFlow<Map<DownloadKey, DownloadState>>(emptyMap())
@@ -81,11 +83,13 @@ class DownloadRepository(
     private val processing = AtomicBoolean(false)
 
     fun enqueue(items: List<MediaItem>, format: DownloadFormat = DownloadFormat.JPG) {
+        val source = cameraSource() ?: return
         val tasks = items.flatMap { item ->
             item.availableTypes(format).map { type ->
-                val url = requireNotNull(item.urlFor(type))
-                DownloadTask(DownloadKey(item.id, type), "${item.title}.${type.extension}",
-                    item.displayNameFor(type), null, true) { openOriginal(url) }
+                val resource = ResourceKey(source, "", item.id, item.generation, type.extension)
+                val record = ImportRecord(resource, type.extension, item.displayNameFor(type),
+                    "${item.title}.${type.extension}", null, item.id, true)
+                task(record, null)
             }
         }
         submit(tasks)
@@ -97,8 +101,26 @@ class DownloadRepository(
         val id = asset.key.digest()
         val key = DownloadKey(id, type)
         val name = "CF_$id.${type.extension}"
-        submit(listOf(DownloadTask(key, name, name, asset.size, false) { session.open(asset.key, 0) }))
+        submit(listOf(task(ImportRecord(asset.key, type.extension, name, name, asset.size, id, false), session)))
         return key
+    }
+
+    private fun task(job: ImportRecord, session: Session?): DownloadTask {
+        val key = DownloadKey(job.itemId, DownloadFileType.valueOf(job.format))
+        return DownloadTask(key, job.label, job.name, job.size, job) {
+            if (job.camera) {
+                check(job.resource.source == cameraSource()) { "相机已切换" }
+                openOriginal(job.resource)
+            } else requireNotNull(session).open(job.resource, 0)
+        }
+    }
+
+    suspend fun recover(source: Source, session: Session? = null) = withContext(Dispatchers.IO) {
+        val jobs = journal.records(source).filter { it.camera == (session == null) }
+        if (jobs.isNotEmpty()) {
+            AppLog.d("Download", "恢复 ${jobs.size} 个任务")
+            submit(jobs.map { task(it, session) })
+        }
     }
 
     val busy: Boolean get() = processing.get() || pendingSize() > 0
@@ -128,12 +150,36 @@ class DownloadRepository(
     suspend fun processQueue() {
         mutex.withLock {
             if (!processing.compareAndSet(false, true)) return@withLock
+            val recorded = mutableSetOf<DownloadKey>()
             try {
                 while (true) {
+                    val batch = synchronized(pendingLock) { pending.toList() }
+                    if (batch.isEmpty()) break
+                    batch.forEach { queued ->
+                        if (queued.record.pending.isEmpty() && queued.key !in recorded) {
+                            try {
+                                journal.store(queued.record)
+                                recorded.add(queued.key)
+                            } catch (error: IOException) {
+                                synchronized(pendingLock) { pending.remove(queued) }
+                                updateState(queued.key, DownloadState(DownloadStatus.FAILED, error = "无法保存下载任务"))
+                            }
+                        }
+                    }
                     val task = synchronized(pendingLock) {
                         pending.firstOrNull()?.also { pending.remove(it) }
                     } ?: break
-                    downloadTask(task)
+                    try {
+                        val job = task.record
+                        if (job.pending.isNotEmpty()) mediaStore.reclaim(job)
+                        journal.store(job.copy(pending = "", tree = false, written = -1))
+                        downloadTask(task)
+                        if (_states.value[task.key]?.status == DownloadStatus.SAVED) journal.finish(job.resource)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        updateState(task.key, DownloadState(DownloadStatus.FAILED, error = failure.message))
+                    }
                 }
             } finally {
                 processing.set(false)
@@ -191,7 +237,7 @@ class DownloadRepository(
 
         var attempt = 0
         while (true) {
-            if (task.needsCameraNetwork && !ensureNetwork()) {
+            if (task.record.camera && !ensureNetwork()) {
                 updateState(
                     key,
                     DownloadState(
@@ -263,6 +309,8 @@ class DownloadRepository(
                 val totalBytes = transfer.total ?: task.expectedSize ?: -1L
                 val headerDateTaken = transfer.capturedAt
                 pendingFile = mediaStore.createPending(displayName, fileType, rawTreeUri)
+                journal.store(task.record.copy(pending = pendingFile!!.uri.toString(), tree = pendingFile!!.isDocumentTree,
+                    written = -1))
                 val output = mediaStore.openOutputStream(pendingFile!!)
                     ?: throw IOException("无法打开输出流")
                 var bytes = 0L
@@ -317,6 +365,8 @@ class DownloadRepository(
                     DownloadFileType.JPG -> mediaStore.readExifDateTaken(pendingFile!!.uri) ?: headerDateTaken
                     DownloadFileType.RW2 -> headerDateTaken ?: mediaStore.readExifDateTaken(pendingFile!!.uri)
                 }
+                if (pendingFile!!.isDocumentTree) journal.store(task.record.copy(
+                    pending = pendingFile!!.uri.toString(), tree = true, written = bytes))
                 return@withContext mediaStore.finalize(pendingFile!!, dateTaken)
             }
         } catch (e: Exception) {

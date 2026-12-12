@@ -69,6 +69,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
         val remote = ProviderAdapter(id, context.contentResolver, manager)
         val connected = withContext(Dispatchers.IO) { remote.connect(address) }
         session = connected
+        downloads.recover(connected.source, connected)
         folder = ""
         page = withContext(Dispatchers.IO) { connected.list("", null, 30) }
     }

@@ -24,7 +24,7 @@ data class PendingFile(
     val destination: File? = null,
 )
 
-class MediaStoreWriter(context: Context) {
+class MediaStoreWriter(private val context: Context) {
     private val legacy by lazy { LegacyPictures(context) }
     private val resolver = context.contentResolver
     private val picturesRelativePath = "${Environment.DIRECTORY_PICTURES}/${Gx85Defaults.GALLERY_ALBUM}"
@@ -160,6 +160,28 @@ class MediaStoreWriter(context: Context) {
         } else {
             resolver.openOutputStream(pending.uri)
         }
+
+    fun reclaim(job: camferry.ImportRecord) {
+        val uri = Uri.parse(job.pending)
+        when {
+            job.tree -> {
+                if (job.written < 0 && android.provider.DocumentsContract.isDocumentUri(context, uri)) {
+                    try {
+                        check(DocumentsContract.deleteDocument(resolver, uri)) { "未能清理未完成文档" }
+                    } catch (_: java.io.FileNotFoundException) { }
+                }
+            }
+            uri.scheme == "file" -> {
+                val file = File(requireNotNull(uri.path))
+                require(file.name.startsWith(".import-") && file.name.endsWith(".part"))
+                if (file.exists()) check(file.delete())
+            }
+            Build.VERSION.SDK_INT >= 29 -> {
+                require(uri.authority == MediaStore.AUTHORITY)
+                resolver.delete(uri, "is_pending=1 AND owner_package_name=?", arrayOf(context.packageName))
+            }
+        }
+    }
 
     fun delete(pending: PendingFile) {
         if (pending.destination != null) {

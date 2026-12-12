@@ -34,13 +34,12 @@ class CameraNetworkMonitor(context: Context) {
     private val _state = MutableStateFlow(CameraNetworkState())
     val state: StateFlow<CameraNetworkState> = _state.asStateFlow()
     private var callback: ConnectivityManager.NetworkCallback? = null
-    private var monitoredCameraIp: String = Gx85Defaults.CAMERA_IP
+    @Volatile private var monitoredCameraIp: String = Gx85Defaults.CAMERA_IP
 
     @Suppress("DEPRECATION")
-    fun refresh(cameraIp: String = monitoredCameraIp): CameraNetworkState {
+    @Synchronized fun refresh(cameraIp: String = monitoredCameraIp): CameraNetworkState {
         monitoredCameraIp = cameraIp
-        val prefix = cameraIp.substringBeforeLast('.') + "."
-        val network = findCameraNetwork(prefix)
+        val network = findCameraNetwork(cameraIp)
         val linkProperties = network?.let { connectivityManager.getLinkProperties(it) }
         val phoneIp = linkProperties?.linkAddresses
             ?.firstOrNull { it.address is Inet4Address }
@@ -56,7 +55,7 @@ class CameraNetworkMonitor(context: Context) {
             .onFailure { AppLog.w("Network", "绑定网络失败: ${it.message}") }
         val newState = CameraNetworkState(
             connected = network != null,
-            ssid = ssid,
+            ssid = ssid.takeIf { network != null },
             bssid = bssid,
             phoneIp = phoneIp,
             cameraIp = cameraIp,
@@ -71,7 +70,10 @@ class CameraNetworkMonitor(context: Context) {
         return newState
     }
 
-    private fun findCameraNetwork(prefix: String): Network? {
+    private fun findCameraNetwork(cameraIp: String): Network? {
+        val octets = cameraIp.split('.').map { it.toIntOrNull() ?: return null }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return null
+        val address = java.net.InetAddress.getByAddress(octets.map { it.toByte() }.toByteArray())
         return connectivityManager.allNetworks.firstOrNull { network ->
             val capabilities = connectivityManager.getNetworkCapabilities(network)
                 ?: return@firstOrNull false
@@ -80,15 +82,9 @@ class CameraNetworkMonitor(context: Context) {
             }
             val linkProperties = connectivityManager.getLinkProperties(network)
                 ?: return@firstOrNull false
-            val addressMatch = linkProperties.linkAddresses.any { linkAddress ->
-                linkAddress.address is Inet4Address &&
-                    linkAddress.address.hostAddress?.startsWith(prefix) == true
+            linkProperties.routes.any { route ->
+                route.destination.prefixLength > 0 && route.matches(address)
             }
-            val routeMatch = linkProperties.routes.any { route ->
-                route.destination.address is Inet4Address &&
-                    route.destination.address.hostAddress?.startsWith(prefix) == true
-            }
-            addressMatch || routeMatch
         }
     }
 
@@ -100,6 +96,10 @@ class CameraNetworkMonitor(context: Context) {
             .build()
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                refresh(monitoredCameraIp)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 refresh(monitoredCameraIp)
             }
 

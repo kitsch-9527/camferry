@@ -1,0 +1,59 @@
+package camferry
+
+import java.io.*
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.*
+
+data class ImportRecord(
+    val resource: ResourceKey, val format: String, val name: String, val label: String,
+    val size: Long?, val itemId: String, val camera: Boolean,
+    val pending: String = "", val tree: Boolean = false, val written: Long = -1
+)
+
+/** One atomic record per original. No credentials, session tokens or network URLs. */
+class ImportJournal(private val dir: File) {
+    private fun file(key: ResourceKey) = File(dir, key.digest() + ".job")
+
+    @Synchronized fun store(job: ImportRecord) {
+        check(dir.isDirectory || dir.mkdirs())
+        val target = file(job.resource)
+        val tmp = File(dir, target.name + ".tmp")
+        FileOutputStream(tmp).use { stream ->
+            val out = DataOutputStream(stream)
+            with(job.resource) {
+                listOf(source.adapter, source.device, source.storage, folder, objectId, generation,
+                    variant, job.format, job.name, job.label, job.itemId, job.pending).forEach(out::writeUTF)
+            }
+            out.writeLong(job.size ?: -1)
+            out.writeBoolean(job.camera)
+            out.writeBoolean(job.tree)
+            out.writeLong(job.written)
+            stream.fd.sync()
+        }
+        Files.move(tmp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    }
+
+    @Synchronized fun finish(key: ResourceKey) {
+        Files.deleteIfExists(file(key).toPath())
+    }
+
+    @Synchronized fun records(source: Source): List<ImportRecord> =
+        dir.listFiles().orEmpty().filter { it.extension == "job" }.sortedBy { it.lastModified() }.mapNotNull { f ->
+            try {
+                DataInputStream(f.inputStream().buffered()).use { input ->
+                    val s = Source(input.readUTF(), input.readUTF(), input.readUTF())
+                    if (s != source) return@use null
+                    val key = ResourceKey(s, input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF())
+                    require(file(key) == f)
+                    val format = input.readUTF()
+                    val name = input.readUTF()
+                    val label = input.readUTF()
+                    val id = input.readUTF()
+                    val pending = input.readUTF()
+                    ImportRecord(key, format, name, label, input.readLong().takeIf { it >= 0 },
+                        id, input.readBoolean(), pending, input.readBoolean(), input.readLong())
+                }
+            } catch (_: EOFException) { null }
+              catch (_: IllegalArgumentException) { null }
+        }
+}

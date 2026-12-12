@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
 
 data class ConnectUiState(
     val loading: Boolean = false,
@@ -40,6 +44,9 @@ class ConnectViewModel(
     private val _state = MutableStateFlow(ConnectUiState())
     val state: StateFlow<ConnectUiState> = _state.asStateFlow()
 
+    private var connection: Job? = null
+    private var manualDisconnect = false
+
     init {
         viewModelScope.launch {
             container.cameraRepository.session.collect { session ->
@@ -47,86 +54,85 @@ class ConnectViewModel(
             }
         }
         viewModelScope.launch {
-            val ip = container.settingsStore.cameraIp.first()
-            val useAccCtrl = container.settingsStore.useAccCtrl.first()
-            _state.update { it.copy(cameraIp = ip, useAccCtrl = useAccCtrl) }
-            container.networkMonitor.startMonitoring(ip)
-            refresh()
+            container.settingsStore.cameraIp.collect { ip ->
+                container.networkMonitor.startMonitoring(ip)
+            }
+        }
+        viewModelScope.launch {
+            container.networkMonitor.state.collect { link ->
+                val old = _state.value.network
+                _state.update { it.copy(network = link, cameraIp = link.cameraIp) }
+                if (!link.connected) {
+                    connection?.cancel()
+                    _state.update { it.copy(camera = null, loading = false, session = SessionStatus(),
+                        error = "请连接相机所在的 Wi-Fi，连接后将自动检测") }
+                    container.cameraRepository.disconnect()
+                } else if (!manualDisconnect && (link.network != old.network || link.cameraIp != old.cameraIp)) {
+                    refresh()
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(15_000)
+                val state = _state.value
+                if (state.session.phase != SessionPhase.READY || !state.network.connected ||
+                    container.downloadRepository.busy || state.loading || manualDisconnect) continue
+                try {
+                    container.cameraRepository.probeTotalMatches()
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (error: Exception) {
+                    AppLog.w("Session", "相机会话无响应，正在重新连接")
+                    if (!manualDisconnect && !container.downloadRepository.busy) refresh()
+                }
+            }
         }
     }
 
     fun refresh() {
-        if (_state.value.loading) return
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
-            val ip = container.settingsStore.cameraIp.first()
-            val network = container.networkMonitor.refresh(ip)
-            _state.update { it.copy(network = network, cameraIp = ip) }
-            if (!network.connected) {
-                container.cameraRepository.disconnect()
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        camera = null,
-                        session = SessionStatus(),
-                        error = "未找到相机 Wi-Fi。请先在系统 Wi-Fi 中连接 GX85-xxxx（手机 IP 需要是 192.168.54.x）。",
-                    )
+        if (container.downloadRepository.busy && _state.value.camera != null) return
+        manualDisconnect = false
+        connection?.cancel()
+        connection = viewModelScope.launch {
+            val link = container.networkMonitor.state.value
+            if (!link.connected) return@launch
+            _state.update { it.copy(loading = true, error = null, camera = null) }
+            try {
+                val camera = container.cameraRepository.connect(link.cameraIp)
+                val official = container.settingsStore.useAccCtrl.first()
+                if (official) {
+                    check(container.cameraRepository.startOfficialSession(camera,
+                        container.settingsStore.getOrCreateAccCtrlUuid(), Build.MODEL)) {
+                        container.cameraRepository.session.value.message
+                    }
                 }
-                return@launch
+                if (!isActive || link.network != container.networkMonitor.state.value.network) return@launch
+                _state.update { it.copy(loading = false, camera = camera, useAccCtrl = official,
+                    session = if (official) container.cameraRepository.session.value else
+                        SessionStatus(SessionPhase.SKIPPED, "仅浏览相机相册")) }
+                container.source()?.let { container.downloadRepository.recover(it) }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                AppLog.e("Connect", "连接相机失败", error)
+                _state.update { it.copy(loading = false, camera = null, error = error.message ?: "连接失败") }
             }
-            runCatching { container.cameraRepository.connect(ip) }
-                .onSuccess { camera ->
-                    val useAccCtrl = container.settingsStore.useAccCtrl.first()
-                    _state.update { it.copy(useAccCtrl = useAccCtrl) }
-                    if (useAccCtrl) {
-                        val uuid = container.settingsStore.getOrCreateAccCtrlUuid()
-                        container.cameraRepository.startOfficialSession(
-                            camera = camera,
-                            uuid = uuid,
-                            name = Build.MODEL,
-                        )
-                    } else {
-                        _state.update {
-                            it.copy(
-                                session = SessionStatus(
-                                    phase = SessionPhase.SKIPPED,
-                                    message = "已关闭官方 App 模式，按 DLNA 模式继续",
-                                ),
-                            )
-                        }
-                    }
-                    _state.update { it.copy(loading = false, camera = camera, error = null) }
-                }
-                .onFailure { error ->
-                    AppLog.e("Connect", "连接相机失败", error)
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            camera = null,
-                            session = SessionStatus(),
-                            error = error.message ?: "连接相机失败",
-                        )
-                    }
-                }
         }
     }
 
     fun openWifiSettings() = container.networkMonitor.openWifiSettings()
 
     fun disconnect() {
+        if (container.downloadRepository.busy) {
+            _state.update { it.copy(error = "请等待传输结束再断开") }
+            return
+        }
+        manualDisconnect = true
+        connection?.cancel()
         viewModelScope.launch {
             container.cameraRepository.disconnect()
-            _state.update {
-                it.copy(
-                    camera = null,
-                    session = SessionStatus(),
-                    error = null,
-                )
-            }
+            _state.update { it.copy(camera = null, loading = false, session = SessionStatus(), error = null) }
         }
     }
 
-    fun clearError() {
-        _state.update { it.copy(error = null) }
-    }
+    fun clearError() { _state.update { it.copy(error = null) } }
 }
