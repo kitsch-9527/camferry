@@ -4,6 +4,12 @@ Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 I
 
 [M1 升级与离线相册验收报告](docs/m1-verification.md) · [构建 8 阶段说明（2026-12-12）](docs/status-2026-12-12.md) · [下一阶段计划与验收标准](docs/next-phase.md)
 
+## 文档导航
+
+- [项目手册](docs/project-guide.md)覆盖设备选择、安装、同步、相册、权限和常见问题。
+- [系统架构](docs/camferry-architecture.md)说明模块依赖、会话、数据流、离线相册与发布边界。
+- [插件开发](docs/host.md)与[数据模型](docs/data-model.md)提供接口样例和持久化契约。
+
 ## 使用
 
 先安装与底座同一批构建的相机协议 APK，或在「设置 → 应用与协议」中下载安装。相机热点通常不能访问互联网，请提前安装。
