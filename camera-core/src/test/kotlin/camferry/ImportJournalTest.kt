@@ -38,4 +38,39 @@ class ImportJournalTest {
         store().finish(batch.first().resource)
         assertEquals(batch.drop(1).toSet(), store().records(source).toSet())
     }
+
+    @Test fun replayTwoRealRawImportsAfterProcessDeathAndFreezing() {
+        val events = javaClass.getResource("/gx85/recovery.csv")!!.readText().lines()
+            .drop(1).filter { it.isNotBlank() }
+        var journal = store()
+        for (row in events) {
+            val (_, event, id, count) = row.split(',')
+            val bytes = count.toLong()
+            val raw = job(id,"RW2",19763200)
+            when (event) {
+                "queue" -> journal.store(raw)
+                "interrupted" -> {
+                    assertFalse(matchesTransferSize(raw.size, null, bytes))
+                    journal.store(raw.copy(pending = "content://media/external/images/media/42"))
+                    journal = store()
+                }
+                "reopened" -> {
+                    val recovered = journal.records(source)
+                    assertEquals(setOf("1730737","1730738"), recovered.map { it.itemId }.toSet())
+                    assertEquals("1730738", recovered.single { it.pending.isNotEmpty() }.itemId)
+                }
+                "timeout", "aborted" -> {
+                    assertFalse(matchesTransferSize(raw.size, null, bytes))
+                    assertTrue(journal.records(source).any { it.resource == raw.resource })
+                }
+                "verified" -> {
+                    assertTrue(matchesTransferSize(raw.size, null, bytes))
+                    journal.finish(raw.resource)
+                    assertFalse(store().records(source).any { it.resource == raw.resource })
+                }
+                else -> fail("Unexpected event $event")
+            }
+        }
+        assertTrue(store().records(source).isEmpty())
+    }
 }
