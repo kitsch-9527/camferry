@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="images/mark.svg">
-<title>CamFerry · 相机摆渡</title>
+<title>影渡 · CamFerry｜相机原片导入工具</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#faf9f5;color:#192b27;font:16px/1.65 "PingFang SC",sans-serif}
@@ -15,17 +15,17 @@ header{height:94px}
 a{color:inherit;text-decoration:none}
 nav{font-size:15px;gap:38px}
 nav a:hover,footer a:hover{color:#c84a20}
-.brand{font:bold 26px Arial;letter-spacing:-1px;gap:11px}
+.brand{font:bold 26px Arial;letter-spacing:0;gap:11px}
 .brand img{width:40px}
 button,.button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:none;border-radius:40px;background:#173b31;color:white;font:600 16px sans-serif;padding:17px 26px;cursor:pointer}
 button:hover,.button:hover{filter:brightness(1.2)}
 header button{padding:12px 21px;font-size:14px}
-.hero{display:grid;grid-template-columns:48% 52%;align-items:center;padding:36px 0 84px}
+.hero{display:grid;grid-template-columns:49% 51%;align-items:center;padding:36px 0 84px}
 h1{font-size:clamp(46px,5.3vw,78px);line-height:1.19;letter-spacing:-.055em;margin:23px 0}
 em{font-style:normal;color:#db5225}
 p{color:#53645e;font-size:18px;margin:0 0 32px}
 .eyebrow{font:600 13px Arial;letter-spacing:2px;color:#466c5d}
-.actions{gap:14px}
+.actions{gap:14px;flex-wrap:wrap}
 .secondary{background:transparent;border:1px solid #b7c0b9;color:inherit}
 .secondary:hover{background:#e7ede8}
 small{display:block;margin-top:17px;color:#62736d}
@@ -38,11 +38,11 @@ small{display:block;margin-top:17px;color:#62736d}
 .date{padding:7px 13px 10px;font-size:11px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .grid label{position:relative;cursor:pointer}
-.grid img{display:block;width:100%;height:84px;object-fit:cover}
+.grid img{display:block;width:100%;height:90px;object-fit:cover}
 input{appearance:none;position:absolute;right:3px;top:3px;border:1.5px solid white;width:17px;height:17px;border-radius:50%;background:#0002;cursor:pointer}
 input:checked{background:#1a624a;color:white}
 input:checked:after{content:'✓';display:grid;place-items:center;font:12px Arial}
-.phone button{position:absolute;bottom:18px;left:5%;width:90%;font-size:13px;padding:13px}
+#transfer{position:absolute;bottom:18px;left:5%;width:90%;font-size:13px;padding:13px}
 .phone:after{content:"";position:absolute;width:78px;height:3px;background:#222;bottom:6px;left:35%;border-radius:5px}
 section:not(.hero),footer{padding:55px 0;border-top:1px solid #d9dfd9}
 h2{font-size:36px;line-height:1.3;letter-spacing:-1px;margin:0 0 28px}
@@ -59,7 +59,7 @@ footer{font-size:14px}
 @media(max-width:900px){
 .hero{grid-template-columns:1fr;text-align:center;gap:40px}
 .actions{justify-content:center}
-nav{display:none}
+nav{gap:20px}
 .scene{height:580px}
 header{height:76px}
 .brand{font-size:22px}
@@ -68,67 +68,136 @@ p{font-size:16px}
 h1{font-size:clamp(40px,10vw,60px)}
 footer{flex-wrap:wrap}
 }
-.sony{margin-top:14px;background:#f1ede4}
-.sony b{color:#925222}
-#protocol{padding:0 20px 16px;background:#f1ede4;border-radius:0 0 20px 20px;border:0}
-#protocol summary{font-size:15px}
-.sony{border-radius:20px 20px 0 0}
-@media(max-width:600px){.model{gap:12px;padding:21px}.model strong{font-size:19px}}
-</style>
-</head>
+.brand span{font:600 15px Arial;color:#466c5d}
+.model{margin-top:12px;display:grid;grid-template-columns:1.15fr 1fr auto;gap:16px}
+.model b{color:#23674e;font-size:14px}
+.grid label{min-width:0}.grid span:empty{display:none}
+.grid label:has(:checked){outline:3px solid #8af1bc;outline-offset:-3px}
+.grid img{width:100%}
+.phone .formats{display:flex;gap:4px;margin:9px 12px}
+.formats button{padding:6px 0;font-size:11px;flex:1;background:#e5eee8;color:#15382c}
+.formats [aria-pressed=true]{background:#173b31;color:white}
+.phone .hint{text-align:center;font-size:11px;color:#486456}
+button:disabled{opacity:.55;cursor:default}
+.sheet{position:absolute;inset:auto 0 0;background:#fff;padding:20px 16px 25px;border-radius:22px 22px 0 0;box-shadow:0 0 0 600px #041e1b77;text-align:left}
+.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet button{font-size:12px;padding:10px 14px}
+.sheet p{font-size:13px;margin-bottom:14px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:38px}
+.steps h3{margin:8px 0;font-size:21px}.steps p{font-size:16px;margin:0}
+.steps b{color:#bb4921;font:600 14px Arial}
+summary{line-height:1.55}
+@media(max-width:1050px){.hero .actions>*{padding:14px 16px;font-size:14px}}
+@media(max-width:760px){
+header{height:auto;flex-wrap:wrap;gap:15px;padding:16px 0}
+nav{order:3;width:100%;justify-content:space-between;font-size:14px;border-block:1px solid #d9dfd9;padding:10px 0}
+.brand img{width:34px}.brand span{font-size:12px}.brand{gap:7px}
+header button{padding:11px 15px}
+.hero{padding:26px 0 44px;gap:28px}
+h1{margin:16px 0;font-size:clamp(34px,10.5vw,55px)}
+.hero p{margin:0 auto 20px;max-width:380px}.hero p br{display:none}
+.actions{gap:8px}.hero .actions>*{padding:13px 14px}
+.scene{height:580px;border-radius:20px}
+.steps,.model{grid-template-columns:1fr;gap:8px}
+.steps{gap:23px}.model{padding:20px;border-radius:16px}
+.model strong{font-size:20px}
+section:not(.hero),footer{padding:34px 0}h2{font-size:27px;margin-bottom:20px}
+summary{font-size:17px}footer{gap:12px}footer span{order:3;width:100%}
+dialog{padding:22px}
+}
+@media(max-width:360px){.hero .actions>*{width:100%}.phone{transform:scale(.94)}.scene{height:540px}}
+</style></head>
 <body>
-<header><a class="brand" href="#"><img src="images/mark.svg" alt="">CamFerry</a>
-<nav><a href="#cameras">兼容机型</a><a href="#guide">使用帮助</a><a href="#contribute">参与贡献</a></nav>
-<button onclick="downloadBox.showModal()">下载 APK ↓</button></header>
+<header><a class="brand" href="#"><img src="images/mark.svg" alt="">影渡 <span>CamFerry</span></a>
+<nav><a href="#start">快速上手</a><a href="#cameras">兼容设备</a><a href="#guide">常见问题</a></nav>
+<button data-apk>下载 APK ↓</button></header>
 <main>
 <section class="hero">
 <div>
-<div class="eyebrow">CAMFERRY　/　相机摆渡</div>
+<div class="eyebrow">ANDROID　 /　 WI-FI 原片导入</div>
 <h1>相机里的原片，<br><em>轻松到手机。</em></h1>
-<p>用 Wi-Fi 直连相机，挑选喜欢的照片。<br>把 JPG 和 RAW 原件直接保存到 Android 手机。</p>
-<div class="actions"><button onclick="downloadBox.showModal()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>下载 Android 版</button><a class="button secondary" href="#cameras">查看兼容机型</a></div>
-<small>当前版本 0.1.2　·　Android 8.0 及以上</small>
+<p>用 Wi-Fi 直连相机或存储卡，按设备支持的格式选片。<br>影渡会跳过已保存的文件，断开设备后也能浏览已导入照片。</p>
+<div class="actions"><button data-apk>↓ 下载 Android 版</button><a class="button secondary" href="#cameras">查看兼容设备</a></div>
+<small>影渡 0.4.2（构建 11） · Android 8.0 及以上</small>
 </div>
-<div class="scene" aria-label="新版选片交互演示">
+<div class="scene" aria-label="选片交互演示">
 <div class="phone">
 <div class="status row">9:41 <span>▴▴▴　▰</span></div>
 <div class="device row">LUMIX GX85 <span class="connected">● 已连接</span></div>
-<div class="date row">10 月 18 日 <span>12 张照片</span></div>
-<div class="grid"></div><button id="transfer"></button>
+<div class="date row">10 月 18 日 <span>9 张照片</span></div>
+<div class="grid"></div>
+<div class="formats"></div>
+<div class="hint">选片演示 · 点照片勾选，再选格式</div>
+<button id="transfer"></button>
+<div class="sheet" hidden><h3>确认导入</h3><p id="summary"></p><div class="row"><button class="secondary" id="back">返回</button><button id="confirm">模拟导入</button></div></div>
 </div></div>
 </section>
-<section id="cameras"><h2>兼容机型</h2>
-<div class="model row"><div><strong>Panasonic LUMIX GX85</strong><small>DMC-GX85　·　固件 1.30</small></div><span>Wi-Fi 直连　 /　 JPG + RW2</span><b>✓ 真机已验证</b></div>
-<div class="model row sony"><div><strong>Sony α7S</strong><small>ILCE-7S　·　第一代</small></div><span>手机选片与相机选片</span><b>待适配 · 暂无下载</b></div>
-<details id="protocol"><summary>如何添加索尼相机？</summary>
-<p>计划在「相机 → 添加相机」里搜索 ILCE-7S。等协议包发布后，先用有互联网的网络下载安装，再连接相机热点。相机上选择「发送到智能手机」。此模式会将 RAW 转为 JPEG。</p>
-<a href="https://helpguide.sony.net/ilc/1420/v1/en/contents/TP0000301907.html">查看索尼说明 ↗</a></details>
+<section id="start"><h2>第一次使用影渡</h2>
+<div class="steps">
+<div><b>01　/　准备</b><h3>安装设备插件</h3><p>打开「插件管理」，在「可离线安装」中找到对应设备，按系统提示安装。回到首页，打开「连接相机」，选择刚安装的插件。</p></div>
+<div><b>02　/　连接</b><h3>加入设备热点</h3><p>开启相机或存储卡的 Wi-Fi，手机连上热点后，点「已连接，查找相机」。如果相机要求授权，在机身上确认。</p></div>
+<div><b>03　/　保存</b><h3>选片并核对原件</h3><p>设备同时提供 JPG 和 RAW 时，可以逐张选择格式，也可以在确认页统一修改。核对待保存的文件数和大小后开始导入。完成后可在「已导入」按设备筛选、放大查看。</p></div>
+</div></section>
+<section id="cameras"><h2>兼容设备</h2>
+<div class="model"><div><strong>Panasonic LUMIX GX85</strong><small>DMC-GX85 · 固件 1.30</small></div><span>JPG 和 RW2 原件</span><b>✓ 真机已验证</b></div>
+<div class="model"><div><strong>ez Share</strong><small>Wi-Fi 存储卡 · 插件 1.5</small></div><span>JPG 和 ARW 原件</span><b>✓ 实卡已验证</b></div>
+<div class="model"><div><strong>Sony α7S</strong><small>第一代 ILCE-7S · 固件 3.20 · 插件 1.5</small></div><span>JPG 原图、机身转换的 JPG</span><b>✓ 真机已验证</b></div>
+<details><summary>Sony α7S 如何导入照片？</summary><p>在相机上打开「发送到智能手机」，连接相机热点，再在影渡中选择 Sony α7S 插件。此模式提供 JPG，ARW 由相机转成 JPG 后传输。</p></details>
+
 </section>
-<section id="guide"><h2>使用帮助</h2>
-<details open><summary>第一次怎样连接相机？</summary><p>在 GX85 上打开 Wi-Fi，选择「遥控拍摄与查看」。手机加入 GX85 热点后，打开应用，点击「检测相机」，再到相机上按 OK 允许连接。</p></details>
-<details><summary>手机提示 Wi-Fi 无法上网怎么办？</summary><p>相机热点用于本地传输。选择保持连接，等导入结束后再切回日常网络。</p></details>
-<details><summary>原片保存在手机哪里？</summary><p>当前版本默认保存到 Pictures/GX85Sync。RW2 可在设置里单独选择文件夹。部分手机相册只显示 JPG，可通过文件管理器查看 RAW。</p></details>
+<section id="guide"><h2>常见问题</h2>
+<details><summary>手机提示 Wi-Fi 无法上网怎么办？</summary><p>相机热点用于本地传输。选择保持连接，等导入结束后再切回日常网络。GX85 请在 Wi-Fi 菜单选择「遥控拍摄与查看」。</p></details>
+<details><summary>已经导入 JPG，怎样只补 RAW？</summary><p>相机或存储卡同时提供两种格式时，再次选中这张照片，选择 RAW 或双格式。影渡会跳过已存的 JPG。确认页会列出待保存和跳过的文件数，缺少的格式也会跳过。</p></details>
+<details><summary>原片保存在哪里？</summary><p>默认保存到 Pictures/GX85Sync，可在文件路径设置里为 RAW 单独选择目录。部分系统相册只显示 JPG，可以在影渡的「已导入」或文件管理器中查看 RAW。</p></details>
+<details><summary>断开相机或卸载插件后，照片还能看吗？</summary><p>可以。在「已导入」中查看手机上已保存的照片，按设备或格式筛选。</p></details>
+<details><summary>能在电脑或 iPhone 上安装吗？</summary><p>目前影渡仅支持 Android 8.0 及以上。电脑可以下载 APK 后传给安卓手机安装。网页里的选片演示不会访问相机或保存文件。</p></details>
 </section>
-<section id="contribute"><h2>让更多相机加入</h2><p>欢迎用你的相机验证连接、缩略图和原片导入。请记录机型、固件版本和各项测试结果。<br>开发者可以从 GX85 协议样例开始，了解如何为新机型编写适配器。</p>
-<a class="button secondary" href="../examples/gx85/README.md">查看 GX85 样例 ↗</a></section>
+<section id="contribute"><h2>让更多相机加入</h2><p>欢迎记录机型、固件版本和导入结果。开发者可以从 GX85 样例开始，了解如何接入新设备。</p>
+<div class="actions"><a class="button secondary" href="../examples/gx85/README.md">GX85 样例 ↗</a><a class="button secondary" href="../docs/host.md">插件开发手册 ↗</a></div></section>
 </main>
-<footer><b>CamFerry　相机摆渡</b><span>新版界面演示 · 示例摄影来自 Unsplash</span><a href="#">回到顶部 ↑</a></footer>
-<dialog id="downloadBox"><h2>下载 Android 版</h2><p>当前可用的是 GX85 Sync 0.1.2，适用于 Android 8.0 及以上。页面展示的是 CamFerry 新版设计预览。</p><div class="actions"><a class="button" href="../dist/GX85Sync-0.1.2-release.apk" download>下载 APK</a><button class="secondary" onclick="downloadBox.close()">关闭</button></div></dialog>
+<footer><b>影渡 · CamFerry</b><span>选片演示 · 示例摄影来自 Unsplash</span><a href="#">回到顶部 ↑</a></footer>
+<dialog id="downloadBox" aria-labelledby="downloadTitle"><h2 id="downloadTitle">下载影渡 0.4.2</h2><p id="downloadDescription">本地安装包约 15 MB，适用于 Android 8.0 及以上。内置 GX85、ez Share 和 Sony α7S 插件 1.5，可从「插件管理」离线安装。</p><div class="actions"><a class="button" href="../dist/0.4.2/影渡-0.4.2.apk" data-local-apk download>下载 APK ↓</a><button class="secondary" onclick="this.closest('dialog').close()">关闭</button></div></dialog>
 <script>
-const grid = document.querySelector('.grid')
-const transfer = document.querySelector('#transfer')
-const photos = [1,0,3,5,4,6,7,8,2,9,0,1]
-grid.innerHTML = photos.map((id,index)=>`<label><img src="images/${id}.jpg" alt=""><input type="checkbox" aria-label="选择照片 ${index+1}" ${[1,3,8].includes(index)?'checked':''}></label>`).join('')
+const $=s=>document.querySelector(s)
+document.querySelectorAll('[data-apk]').forEach(b=>b.onclick=()=>$('#downloadBox').showModal())
+const grid=$('.grid'),transfer=$('#transfer'),sheet=$('.sheet')
+const formats=['JPG','RAW','JPG+RAW'], photos=[1,0,3,5,4,6,7,8,2]
+const chosen=new Map([[1,0],[3,1],[8,2]])
+let active=8
 function refresh(){
-  const count = grid.querySelectorAll(':checked').length
-  transfer.disabled = !count
-  transfer.textContent = count ? '导入 '+count+' 张照片' : '请选择照片'
+ grid.querySelectorAll('input').forEach((el,i)=>{
+  el.checked=chosen.has(i)
+  el.nextElementSibling.textContent=el.checked?formats[chosen.get(i)]:''
+ })
+ $('.formats').querySelectorAll('button').forEach((b,i)=>{
+  b.disabled=!chosen.size
+  b.setAttribute('aria-pressed',chosen.get(active)===i)
+ })
+ transfer.disabled=!chosen.size
+ transfer.textContent=chosen.size?'导入 '+chosen.size+' 张照片':'请选择照片'
 }
-grid.onchange = refresh
-transfer.onclick = ()=>{
-  transfer.textContent = '✓ 模拟导入完成'
-  setTimeout(refresh,1800)
+grid.innerHTML=photos.map((id,i)=>`<label><img src="images/${id}.jpg" alt=""><input type="checkbox" aria-label="选择照片 ${i+1}"><span style="position:absolute;left:4px;bottom:4px;background:#102920bb;color:white;font:10px Arial;border-radius:4px;padding:2px"></span></label>`).join('')
+$('.formats').innerHTML=formats.map(f=>'<button>'+f+'</button>').join('')
+grid.onchange=e=>{
+ const i=[...grid.querySelectorAll('input')].indexOf(e.target)
+ if(e.target.checked)chosen.set(i,0);else chosen.delete(i)
+ active=[...chosen.keys()].pop()
+ refresh()
 }
+$('.formats').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{chosen.set(active,i);refresh()})
+transfer.onclick=()=>{
+ const a=[...chosen.values()],jpg=a.filter(f=>f!==1).length,raw=a.filter(f=>f!==0).length
+ $('#summary').textContent=chosen.size+' 张照片 · JPG '+jpg+' 个，RAW '+raw+' 个。共 '+(jpg+raw)+' 个文件。'
+ sheet.hidden=false
+ $('.phone').querySelectorAll('.grid,.formats,#transfer').forEach(el=>el.inert=true)
+ $('#confirm').focus()
+}
+function closeSheet(){
+ sheet.hidden=true
+ $('.phone').querySelectorAll('.grid,.formats,#transfer').forEach(el=>el.inert=false)
+ transfer.focus()
+}
+$('#back').onclick=closeSheet
+$('#confirm').onclick=()=>{closeSheet();transfer.textContent='✓ 模拟导入完成';setTimeout(refresh,1700)}
 refresh()
-</script>
-</body></html>
+</script></body></html>
