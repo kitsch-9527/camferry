@@ -8,6 +8,12 @@ camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开�
 
 [ComponentManager](../app/src/main/java/com/kitsch/gx85sync/platform/ComponentManager.kt) 查询 `dev.camferry.CAMERA_PROVIDER`。插件与底座必须使用相同签名，Provider 已启用、导出，并以 `${host}.permission.CAMERA_PLUGIN` 同时保护读写。应用元数据 camferry.minApi 和 camferry.maxApi 声明接口范围，camferry.minHost 声明最低底座构建号。Android minSdk 独立判断。参考 [GX85 清单](../plugins/gx85/src/main/AndroidManifest.xml)。
 
+## 机型声明和连接设置
+
+插件在 application 声明 camferry.model（稳定机型标识）、camferry.label（显示名）、camferry.defaultAddress 和 camferry.addressKind。IPV4 仅允许纯 IPv4，HTTP 支持设备地址与端口，DESCRIPTION 另允许设备描述路径，NONE 隐藏地址设置。禁止保存带账号、查询或片段的地址。示例见 [GX85 清单](../plugins/gx85/src/main/AndroidManifest.xml)和[传输插件的构建配置](../plugins/transfer/build.gradle.kts)。
+
+每个已安装协议在管理页有独立的连接设置。连接时查询已验签插件并读取对应设置。当前每个 APK 声明一个机型，后续同一协议族有多个机型时需增加机型清单和选择入口。机型 ID 不随显示名或语言变化。
+
 ## 添加协议
 
 复制 examples/provider，修改命名空间、包名、Provider 与模块注册。包名为 dev.camferry.plugin. 加小写字母开头的标识符，允许数字与下划线。authority 等于包名。保留清单中的 action、signature 权限和接口版本元数据。call 必须显式检查调用方权限。实现者自行维护会话并在读取时验证身份，超时和 close 时释放连接。
@@ -102,8 +108,8 @@ content://dev.camferry.plugin.demo/asset?session=s1&folder=&id=1&generation=g1&v
 
 在 GitHub Actions 手动执行 Android upgrade rehearsal。每次运行生成独立测试证书，同一轮验收只能使用同一预发布标签中的文件。请在测试设备按下列顺序验证。
 
-1. 安装 host-8，确认首页同时显示应用更新和新协议。先从应用内安装 demo-1。另用 gx85-1 和 gx85-2 重复升级验收，连接相机前核对底座版本至少为 6。
-2. 升级 host-9，重启后核对 demo 仍为 1，确认出现协议更新。
+1. 安装 host-9，确认首页同时显示应用更新和新协议。先从应用内安装 demo-1。另用 gx85-1 和 gx85-2 重复升级验收，连接相机前核对底座版本至少为 6。
+2. 升级 host-10，重启后核对 demo 仍为 1，确认出现协议更新。
 3. 更新 demo-2，核对系统包版本和管理页一致。停用后重启并确认仍停用。
 4. 启用后首次连接，打开测试相册，核对样例照片。下载后与 examples/provider/src/main/res/raw/sample.jpg 的 SHA-256 比较。
 5. 断开并删除协议，确认系统中包已移除，首页再次提示发现协议。恢复测试前的安装来源权限。

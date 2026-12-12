@@ -28,10 +28,10 @@ Kind 允许 PHOTO、VIDEO、FILE、UNKNOWN。Media.originals 只返回 ORIGINAL�
 
 | 路径 | 当前身份策略 | 限制 |
 | --- | --- | --- |
-| 通用插件 | 从连接结果取得来源，结合请求目录和每个 asset 的 id、generation、variant。目标名采用 `CF_<digest>.<扩展名>` | 新插件无法可靠识别来源时应使用会话范围身份，放弃跨会话自动恢复 |
-| GX85 | device 取 UDN，缺失时回退 friendlyName，storage 固定为 card，generation 默认取标题。原件用 JPG、RW2，预览用 thumb、large | 换卡后重复编号和标题可能碰撞。新相册按 mediaId 和类型判断。保留 remoteId 供相机请求，旧文件仍可在本地相册查看，重新导入旧照片可能产生副本 |
+| 通用插件 | 从连接结果取得来源，结合请求目录和每个 asset 的 id、generation、variant。目标名使用下述 CF1 规则 | 新插件无法可靠识别来源时应使用会话范围身份，放弃跨会话自动恢复 |
+| GX85 | device 取 UDN，缺失时回退 friendlyName，storage 固定为 card，generation 默认取标题。原件用 JPG、RW2，预览用 thumb、large | 换卡后重复编号和标题可能碰撞。新相册按 mediaId 和类型判断。保留 remoteId 供相机请求 |
 
-mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG、RW2 共用相册行。完整的 ResourceKey.digest 仍分别标识两项任务。GX85 文件命名为 `GX85_<mediaId>.<扩展名>`。
+mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG、RW2 共用相册行。完整的 ResourceKey.digest 仍分别标识两项任务。
 
 | IdentityScope | 恢复与去重策略 |
 | --- | --- |
@@ -39,7 +39,13 @@ mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG�
 | DEVICE_ONLY | GX85 保持按设备恢复，无法保证准确识别换卡 |
 | SESSION | Sony 和 ezShare 把会话摘要写入 storage，不落盘明文令牌。同一会话内去重，断开后需要重新选片，不标记永久已下载。重连时回收同插件已失效会话的临时输出和记录 |
 
-**迁移建议**。保留旧文件和目录，新增来源键与发布 URI 的映射。只有来源、代际、格式和已有文件都可核实时才自动关联。无法核实的旧记录保留待确认，避免跨卡误跳过。此迁移尚未落地。
+## 首发设置与相册来源
+
+[ConnectionProfile](../camera-core/src/main/kotlin/camferry/ConnectionProfile.kt) 使用插件包名与稳定机型 ID 组成命名空间，和插件版本号、显示名分离。设置存入 camferry_v1，GX85 的授权 UUID、官方模式、格式、相机视图和 RAW 目录均在 GX85 命名空间。离线相册的网格偏好独立保存。插件升级保留用户覆盖值，恢复默认会删除覆盖值。切换来源或卸载插件不删除用户照片。
+
+文件名约定为 `CF1~插件后缀~机型ID~摘要.扩展名`。GX85 采用 mediaId，通用插件采用资源摘要。相册根据文件名重建机型来源，设备 IP、卡序号和会话令牌均不写入文件名。外部改名可能丢失来源，未识别文件显示为来源未知。机型筛选无法区分同型号的多台机身。
+
+相册按来源和文件基名配对，JPG 和 RW2 同组显示一个缩略图，预览可切换格式。顶部同时显示组数和文件数，默认所有机型连续滚动。媒体发布与队列完成触发刷新，预览使用打开时的快照，避免同步过程中跳图。
 
 ## 导入任务与持久化
 
@@ -53,7 +59,7 @@ mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG�
 | pending、tree | 已登记的临时输出 URI 和文档树标志，供回收检查 |
 | written | 默认 -1，文档树写完后记录字节数，供恢复判断。下载中不按块更新 |
 
-磁盘顺序为键的七个字符串、format、name、label、itemId、pending（均用 writeUTF），随后为 size(Long)、camera(Boolean)、tree(Boolean)、written(Long)。当前记录没有版本头。未来变更需要保留旧读取器和跨版本恢复样例，不能直接按数据类声明顺序重排。
+首发记录以 CFJB 和整数版本号开头，正文为键的七个字符串、format、name、label、itemId、pending（均用 writeUTF），随后为 size(Long)、camera(Boolean)、tree(Boolean)、written(Long)。版本 1 到此结束。版本 2 追加资源摘要用于核对身份。候选版能读两种格式，遇到不支持的版本时跳过记录。未来变更需要保留旧读取器和跨版本恢复样例，不能直接按数据类声明顺序重排。
 
 | 阶段 | [DownloadRepository](../app/src/main/java/com/kitsch/gx85sync/data/DownloadRepository.kt) 的行为 | 中断后的边界 |
 | --- | --- | --- |
