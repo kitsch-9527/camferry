@@ -2,6 +2,8 @@
 
 Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 ID 和存储目录。已验证的相机为 Panasonic DMC-GX85（固件 1.30）。Sony α7S 与 ezShare 已有实验插件，仅通过[模拟协议验证](docs/protocol-validation.md)，尚待实体设备验证。
 
+[当前阶段说明（2026-12-12）](docs/status-2026-12-12.md) · [下一阶段计划与验收标准](docs/next-phase.md)
+
 ## 使用
 
 先安装与底座同一批构建的相机协议 APK，或在「设置 → 应用与协议」中下载安装。相机热点通常不能访问互联网，请提前安装。
