@@ -56,6 +56,7 @@ data class MediaItem(
     val rawUrl: String? = null,
     val rawProtocolInfo: String? = null,
     val generation: String = title,
+    val remoteId: String = id,
 ) {
     val hasJpg get() = url.isNotBlank() && protocolInfo != null
     val hasRaw get() = rawUrl != null && rawProtocolInfo != null
@@ -94,7 +95,7 @@ data class MediaItem(
         availableTypes(format).isNotEmpty()
 
     val sortKey: Long
-        get() = id.toLongOrNull() ?: 0L
+        get() = remoteId.toLongOrNull() ?: 0L
 
     companion object {
         fun displayNameForId(id: String, type: DownloadFileType = DownloadFileType.JPG): String =

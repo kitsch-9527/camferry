@@ -23,6 +23,9 @@ class CameraBridge(private val context: Context, private val components: Compone
     private val lock = Mutex()
     // Scoped to the authenticated session. Never persist camera URLs or credentials.
     private val plans = mutableMapOf<ResourceKey, JSONObject>()
+    @Volatile var active: Session? = null
+        private set
+    private val adapter = ProviderAdapter(CAMERA_PLUGIN, resolver, components)
     private var direct = false
     private var token = ""
     @Volatile var source: Source? = null
@@ -46,6 +49,7 @@ class CameraBridge(private val context: Context, private val components: Compone
 
     suspend fun connect(ip: String, official: Boolean): CameraInfo = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (token.isNotEmpty()) runCatching { request("close") }
             clear()
             session.value = SessionStatus(SessionPhase.REQUESTING,"正在连接相机，请留意机身授权提示")
             try {
@@ -58,7 +62,17 @@ class CameraBridge(private val context: Context, private val components: Compone
                 })
                 direct = response.optBoolean("networkTransfer")
                 token = response.getString("session")
-                val identity = Source(CAMERA_PLUGIN,response.getString("device"),response.getString("storage"))
+                val remote = adapter.adopt(response.put("identityScope", "DEVICE_ONLY"))
+                val identity = remote.source
+                active = object : Session by remote {
+                    override suspend fun prepare(keys: List<ResourceKey>) =
+                        this@CameraBridge.prepare(keys, remote.sessionId)
+                    override suspend fun open(key: ResourceKey, offset: Long): Transfer {
+                        require(offset == 0L)
+                        return this@CameraBridge.open(key, remote.sessionId)
+                    }
+                    override fun close() = runBlocking { disconnect(remote.sessionId) }
+                }
                 val info = CameraInfo("","",ip,response.optString("name"),response.optString("model"),
                     null,null,response.optString("firmware"),response.optString("category"),identity.device)
                 source = identity
@@ -102,8 +116,8 @@ class CameraBridge(private val context: Context, private val components: Compone
                     fun path(v: String) = if (v in variants) uri(id,generation,v).toString() else null
                     val jpg = path("JPG")
                     val raw = path("RW2")
-                    MediaItem(id,row.getString("title"),jpg?.let { "JPG" },jpg.orEmpty(),null,
-                        path("thumb"),path("large"),raw,raw?.let { "RW2" },generation)
+                    MediaItem(ResourceKey(requireNotNull(source), "", id, generation, "media").mediaId(),row.getString("title"),jpg?.let { "JPG" },jpg.orEmpty(),null,
+                        path("thumb"),path("large"),raw,raw?.let { "RW2" },generation,id)
                 }
                 CameraPageResult(data.getInt("page"),pageSize,data.getInt("total"),data.getInt("pages"),items)
             }
@@ -117,8 +131,9 @@ class CameraBridge(private val context: Context, private val components: Compone
 
     // ColorOS may refuse provider activation once the gallery is in front. Resolve
     // every selected original before the service opens its first network stream.
-    suspend fun prepare(keys: List<ResourceKey>) = withContext(Dispatchers.IO) {
+    private suspend fun prepare(keys: List<ResourceKey>, expected: String) = withContext(Dispatchers.IO) {
         lock.withLock {
+            check(expected == token)
             if (!direct) return@withLock
             for (key in keys.distinct()) {
                 if (key.source != source || key in plans) continue
@@ -132,9 +147,9 @@ class CameraBridge(private val context: Context, private val components: Compone
         }
     }
 
-    suspend fun open(key: ResourceKey): Transfer = withContext(Dispatchers.IO) {
+    private suspend fun open(key: ResourceKey, expected: String): Transfer = withContext(Dispatchers.IO) {
         lock.withLock {
-            check(source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
+            check(token == expected && source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
             if (direct) {
                 val link = network.state.value
                 val spec = plans[key] ?: resolve(key)
@@ -152,6 +167,7 @@ class CameraBridge(private val context: Context, private val components: Compone
     }
 
     private fun clear() {
+        active = null
         plans.clear()
         token = ""
         camera.value = null
@@ -159,8 +175,9 @@ class CameraBridge(private val context: Context, private val components: Compone
         session.value = SessionStatus()
     }
 
-    suspend fun disconnect() = withContext(Dispatchers.IO) {
+    suspend fun disconnect(expected: String? = null) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (expected != null && expected != token) return@withLock
             if (token.isNotEmpty()) runCatching { request("close") }
                 .onFailure { AppLog.w("Session","相机会话已不可用") }
             clear()

@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application android:usesCleartextTraffic="true" android:label="${label}" android:allowBackup="false">
+        <meta-data android:name="camferry.minApi" android:value="1"/>
+        <meta-data android:name="camferry.maxApi" android:value="1"/>
+        <meta-data android:name="camferry.minHost" android:value="8"/>
+        <activity android:name=".ActivateActivity" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:permission="${host}.permission.CAMERA_PLUGIN">
+            <intent-filter>
+                <action android:name="dev.camferry.ACTIVATE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".TransferService" android:exported="true"
+            android:permission="${host}.permission.CAMERA_PLUGIN">
+            <intent-filter><action android:name="dev.camferry.TRANSFER"/></intent-filter>
+        </service>
+        <provider android:name=".TransferProvider" android:authorities="${applicationId}"
+            android:permission="${host}.permission.CAMERA_PLUGIN" android:exported="true">
+            <intent-filter><action android:name="dev.camferry.CAMERA_PROVIDER"/></intent-filter>
+        </provider>
+    </application>
+</manifest>

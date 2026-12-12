@@ -1,26 +1,27 @@
 # CamFerry · 相机摆渡
 
-Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 ID 和存储目录。已验证的相机为 Panasonic DMC-GX85（固件 1.30）。Sony α7S 与 ezShare 仍待实机适配。
+Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 ID 和存储目录。已验证的相机为 Panasonic DMC-GX85（固件 1.30）。Sony α7S 与 ezShare 已有实验插件，仅通过[模拟协议验证](docs/protocol-validation.md)，尚待实体设备验证。
 
 ## 使用
 
-先安装与底座同一批构建的 gx85 协议 APK，或在「设置 → 应用与协议」中下载安装。相机热点通常不能访问互联网，请提前安装。
+先安装与底座同一批构建的相机协议 APK，或在「设置 → 应用与协议」中下载安装。相机热点通常不能访问互联网，请提前安装。
 
 在相机开启 Wi-Fi 并用手机加入热点。点击「检测相机」，按提示在机身确认授权，进入相册选择 JPG、RW2 或两者，点击「同步选中」。系统相册路径为 Pictures/GX85Sync，RAW 也可以单独选择目录。
 
-「设置 → 应用与协议」提供 GitHub 版本检查、本地 APK 检查、协议启停和外部协议连接。外部协议包与宿主需使用同一签名。测试构建请使用同一次 Actions 中的两个 APK。稳定版目录只列出已发布组件。
+「设置 → 应用与协议」提供 GitHub 版本检查、本地 APK 检查、协议启停和外部协议连接。外部协议包与宿主需使用同一签名。测试构建请使用同一次 Actions 中的底座和所需插件。稳定版目录只列出已发布组件。
 
 ## 开发
 
 使用 JDK 17、Android SDK 36 和 Gradle Wrapper。在项目根运行：
 
 ```sh
-./gradlew :camera-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug
+./gradlew :camera-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
 ```
 
 | 模块 | 职责 |
 | --- | --- |
 | camera-core | Kotlin 领域契约、组件兼容判断、增量同步日志与单元测试 |
+| transfer-provider | sony 和 ezshare 两个独立 APK，共用受限 HTTP、只读资源管道和会话管理 |
 | gx85-provider | 可单独安装、更新和卸载的 GX85 插件，独立网络和会话管理 |
 | lumix | 插件使用的 SSDP、cam.cgi、DLNA、DIDL 和原件读取 |
 | app | Android 主程序、权限、下载队列、图库、协议中心 |

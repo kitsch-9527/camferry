@@ -60,6 +60,7 @@ private class DownloadTask(
     val displayName: String,
     val expectedSize: Long?,
     val record: ImportRecord,
+    val session: Session,
     val open: suspend () -> Transfer,
 )
 
@@ -67,9 +68,7 @@ class DownloadRepository(
     context: Context,
     private val settingsStore: SettingsStore,
     private val mediaStore: MediaStoreWriter,
-    private val cameraSource: () -> Source?,
-    private val prepareOriginals: suspend (List<ResourceKey>) -> Unit,
-    private val openOriginal: suspend (ResourceKey) -> Transfer,
+    private val currentSession: () -> Session?,
     private val ensureNetwork: suspend () -> Boolean,
 ) {
     private val appContext = context.applicationContext
@@ -84,40 +83,58 @@ class DownloadRepository(
     private val processing = AtomicBoolean(false)
 
     fun enqueue(items: List<MediaItem>, format: DownloadFormat = DownloadFormat.JPG) {
-        val source = cameraSource() ?: return
+        val session = currentSession() ?: return
+        val source = session.source
         val tasks = items.flatMap { item ->
             item.availableTypes(format).map { type ->
-                val resource = ResourceKey(source, "", item.id, item.generation, type.extension)
+                val resource = ResourceKey(source, "", item.remoteId, item.generation, type.extension)
+                require(resource.mediaId() == item.id) { "相机已切换，请刷新相册" }
                 val record = ImportRecord(resource, type.extension, item.displayNameFor(type),
                     "${item.title}.${type.extension}", null, item.id, true)
-                task(record, null)
+                task(record, session)
             }
         }
         submit(tasks)
     }
 
-    fun enqueue(session: Session, asset: Asset): DownloadKey {
-        require(asset.role == Role.ORIGINAL && session.source == asset.key.source)
-        val type = DownloadFileType.entries.first { it.extension == asset.deliveredFormat }
-        val id = asset.key.digest()
-        val key = DownloadKey(id, type)
-        val name = "CF_$id.${type.extension}"
-        submit(listOf(task(ImportRecord(asset.key, type.extension, name, name, asset.size, id, false), session)))
-        return key
+    fun enqueue(session: Session, asset: Asset): DownloadKey = enqueueAssets(session,listOf(asset)).single()
+
+    fun enqueueAssets(session: Session, assets: List<Asset>): List<DownloadKey> {
+        val tasks = assets.distinctBy { it.key }.map { asset ->
+            require(asset.canImport() && session.source == asset.key.source)
+            val type = DownloadFileType.entries.first { it.extension == asset.deliveredFormat }
+            val id = asset.key.digest()
+            val name = "CF_$id.${type.extension}"
+            task(ImportRecord(asset.key, type.extension, name, name, asset.size, id, false),session)
+        }
+        submit(tasks)
+        return tasks.map { it.key }
     }
 
-    private fun task(job: ImportRecord, session: Session?): DownloadTask {
+    private fun task(job: ImportRecord, session: Session): DownloadTask {
+        require(job.resource.source == session.source)
         val key = DownloadKey(job.itemId, DownloadFileType.valueOf(job.format))
-        return DownloadTask(key, job.label, job.name, job.size, job) {
-            if (job.camera) {
-                check(job.resource.source == cameraSource()) { "相机已切换" }
-                openOriginal(job.resource)
-            } else requireNotNull(session).open(job.resource, 0)
+        return DownloadTask(key, job.label, job.name, job.size, job, session) {
+            session.open(job.resource, 0)
         }
     }
 
-    suspend fun recover(source: Source, session: Session? = null) = withContext(Dispatchers.IO) {
-        val jobs = journal.records(source).filter { it.camera == (session == null) }
+    suspend fun recover(session: Session) = withContext(Dispatchers.IO) {
+        if (session.identityScope == IdentityScope.SESSION) {
+            mutex.withLock {
+                for (expired in journal.expiredSessions(session.source)) {
+                    if (synchronized(pendingLock) { pending.any { it.record.resource == expired.resource } }) continue
+                    try {
+                        if (expired.pending.isNotEmpty()) mediaStore.reclaim(expired)
+                        journal.finish(expired.resource)
+                    } catch (e: Exception) {
+                        AppLog.w("Download", "旧会话的临时输出暂时无法清理")
+                    }
+                }
+            }
+            return@withContext
+        }
+        val jobs = journal.records(session.source)
         if (jobs.isNotEmpty()) {
             AppLog.d("Download", "恢复 ${jobs.size} 个任务")
             submit(jobs.map { task(it, session) })
@@ -168,10 +185,9 @@ class DownloadRepository(
                             }
                         }
                     }
-                    val toPrepare = batch.map { it.record }.filter { it.camera && prepared.add(it.resource) }
-                    if (toPrepare.isNotEmpty()) {
+                    for ((session, tasks) in batch.filter { prepared.add(it.record.resource) }.groupBy { it.session }) {
                         try {
-                            prepareOriginals(toPrepare.map { it.resource })
+                            session.prepare(tasks.map { it.record.resource })
                         } catch (cancel: CancellationException) { throw cancel }
                         catch (e: Exception) { AppLog.w("Download", "无法批量准备，按单个文件重试") }
                     }
@@ -183,7 +199,8 @@ class DownloadRepository(
                         if (job.pending.isNotEmpty()) mediaStore.reclaim(job)
                         journal.store(job.copy(pending = "", tree = false, written = -1))
                         downloadTask(task)
-                        if (_states.value[task.key]?.status == DownloadStatus.SAVED) journal.finish(job.resource)
+                        if (_states.value[task.key]?.status == DownloadStatus.SAVED ||
+                            task.session.identityScope == IdentityScope.SESSION) journal.finish(job.resource)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (failure: Exception) {
@@ -260,7 +277,7 @@ class DownloadRepository(
             try {
                 val uri = downloadOnce(task, rawTreeUri)
                 updateState(key, DownloadState(DownloadStatus.SAVED, uri = uri))
-                settingsStore.markDownloaded(key.itemId, fileType)
+                if (task.session.identityScope != IdentityScope.SESSION) settingsStore.markDownloaded(key.itemId, fileType)
                 AppLog.d("Download", "完成 ${task.label} -> $uri")
                 return
             } catch (e: CancellationException) {

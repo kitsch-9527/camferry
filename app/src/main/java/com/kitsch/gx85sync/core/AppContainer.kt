@@ -25,9 +25,7 @@ class AppContainer(context: Context) {
         context = appContext,
         settingsStore = settingsStore,
         mediaStore = mediaStore,
-        cameraSource = ::source,
-        prepareOriginals = cameraRepository::prepare,
-        openOriginal = cameraRepository::open,
+        currentSession = { cameraRepository.active },
         ensureNetwork = {
             val cameraIp = cameraRepository.camera.value?.host ?: HostDefaults.CAMERA_IP
             networkMonitor.refresh(cameraIp).connected

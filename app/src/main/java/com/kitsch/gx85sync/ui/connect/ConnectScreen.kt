@@ -113,12 +113,12 @@ fun ConnectScreen(
         }
     }
     fun openPhotos(importing: Boolean) {
-        val permission = if (importing) Manifest.permission.WRITE_EXTERNAL_STORAGE
-            else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (Build.VERSION.SDK_INT < 29 &&
-            ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
-        ) {
-            storageLauncher.launch(arrayOf(permission))
+        val permissions = if (importing) arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT < 29 && permissions.any {
+                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+            }) {
+            storageLauncher.launch(permissions)
         } else if (importing) {
             onOpenAlbum()
         } else {
@@ -145,6 +145,9 @@ fun ConnectScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            OutlinedButton(onClick = onComponents, modifier = Modifier.fillMaxWidth()) {
+                Text("选择相机协议与管理插件")
+            }
             notices.forEach { notice ->
                 OutlinedButton(onClick = onComponents, modifier = Modifier.fillMaxWidth()) { Text(notice) }
             }

@@ -25,15 +25,15 @@ def artifact(name, version):
         "minSdk": 26,
         "minApi": 1,
         "maxApi": 1,
-        "minHost": 1 if name == "host" else (6 if name == "gx85" else 4),
+        "minHost": 1 if name == "host" else {"gx85": 6, "demo": 4, "sony": 8, "ezshare": 8}[name],
         "asset": f"{tag}/{file.name}",
         "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
     }
 
 
-artifact("host", 6)
-for version in (6, 7):
-    components = [artifact("host", 7), artifact("demo", version - 5), artifact("gx85", version - 5)]
+artifact("host", 8)
+for version in (8, 9):
+    components = [artifact("host", 9)] + [artifact(name, version - 7) for name in ("demo", "gx85", "sony", "ezshare")]
     catalog = {"schema": 1, "components": components}
     (directory / f"catalog-{version}.json").write_text(json.dumps(catalog, indent=2))
 assert len(signers) == 1

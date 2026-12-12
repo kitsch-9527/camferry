@@ -111,7 +111,7 @@ class ConnectViewModel(
                 _state.update { it.copy(loading = false, camera = camera, useAccCtrl = official,
                     session = if (official) container.cameraRepository.session.value else
                         SessionStatus(SessionPhase.SKIPPED, "仅浏览相机相册")) }
-                container.source()?.let { container.downloadRepository.recover(it) }
+                container.cameraRepository.active?.let { container.downloadRepository.recover(it) }
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) {
                 AppLog.e("Connect", "连接相机失败", error)

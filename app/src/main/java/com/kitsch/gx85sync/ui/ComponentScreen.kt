@@ -67,10 +67,10 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
         }
     }
     fun connectPlugin(id: String) = perform {
-        val remote = ProviderAdapter(id, context.contentResolver, manager)
+        val remote = ProviderAdapter(id, context.contentResolver, manager, context)
         val connected = withContext(Dispatchers.IO) { remote.connect(address) }
         session = connected
-        downloads.recover(connected.source, connected)
+        downloads.recover(connected)
         folder = ""
         page = withContext(Dispatchers.IO) { connected.list("", null, 30) }
     }
@@ -95,8 +95,24 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             }
         }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        message = if (it) "已授权，请再次点击导入" else "保存照片需要存储权限"
+    val legacyStorage = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    var awaitingStorage by remember { mutableStateOf<Pair<Session,List<Asset>>?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val pending = awaitingStorage
+        awaitingStorage = null
+        if (legacyStorage.any { grants[it] != true }) message = "保存照片需要存储权限"
+        else if (pending != null && pending.first === session) {
+            message = ""
+            downloads.enqueueAssets(pending.first,pending.second)
+        }
+    }
+    fun importAssets(active: Session, assets: List<Asset>) {
+        message = ""
+        if (Build.VERSION.SDK_INT < 29 && legacyStorage.any {
+                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            awaitingStorage = active to assets
+            permission.launch(legacyStorage)
+        } else download { downloads.enqueueAssets(active,assets) }
     }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -132,6 +148,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             val active = session
             if (active != null) {
                 Text(active.source.adapter, style = MaterialTheme.typography.titleMedium)
+                if (active.identityScope == IdentityScope.SESSION) Text("存储卡身份未确认，仅本次连接内去重")
                 Row {
                     TextButton(onClick = { browse(active, "") }, enabled = !blocked) { Text("根目录") }
                     TextButton(enabled = !blocked, onClick = {
@@ -143,19 +160,23 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 page?.folders?.forEach { entry ->
                     OutlinedButton(onClick = { browse(active, entry.id) }, enabled = !blocked) { Text(entry.title) }
                 }
+                val batch = page?.media.orEmpty().flatMap { it.importable() }.distinctBy { it.key }
+                if (batch.size > 1) {
+                    if (batch.any { it.role != Role.ORIGINAL }) Text("本页包含未经原件验证的相机 JPEG")
+                    Button(enabled = !blocked, onClick = { importAssets(active,batch) }) {
+                        Text("导入本页 ${batch.size} 个文件")
+                    }
+                }
                 page?.media?.forEach { item ->
                     Text(item.title)
-                    val originals = item.originals(setOf("JPG", "RW2"))
-                    if (originals.isEmpty()) Text("暂无可导入的原件")
-                    originals.forEach { asset ->
+                    val available = item.importable()
+                    if (available.isEmpty()) Text("暂无可导入的原件")
+                    available.forEach { asset ->
                         val state = states[DownloadKey(asset.key.digest(),
                             com.kitsch.gx85sync.protocol.DownloadFileType.valueOf(asset.deliveredFormat))]
-                        Button(enabled = !blocked, onClick = {
-                            if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                                permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else download { downloads.enqueue(active, asset) }
-                        }) { Text("导入 ${asset.deliveredFormat}") }
+                        Button(enabled = !blocked, onClick = { importAssets(active,listOf(asset)) }) {
+                            Text(if (asset.role != Role.ORIGINAL) "导入相机 JPEG（来源未核实）" else "导入 ${asset.deliveredFormat}")
+                        }
                         state?.let { Text(it.error ?: if (it.uri != null) "已保存" else "正在导入") }
                     }
                 }
@@ -169,12 +190,17 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             Text("已安装协议")
             val plugins = inventory.installed.values.filterNot { it.isHost }
             if (plugins.isNotEmpty()) {
-                OutlinedTextField(address, { address = it }, label = { Text("相机地址（可选）") })
+                OutlinedTextField(address, { address = it }, label = { Text("设备 IP 或 Sony 描述地址（可选）") })
             }
             plugins.forEach { plugin ->
                 val id = plugin.packageId
                 val enabled = id !in inventory.disabled
-                Text("${id.removePrefix(PREFIX)} · 构建 ${plugin.version}")
+                val name = when (id.removePrefix(PREFIX)) {
+                    "sony" -> "Sony α7S · 发送到智能手机（实验）"
+                    "ezshare" -> "ezShare · 无线存储卡（实验）"
+                    else -> id.removePrefix(PREFIX)
+                }
+                Text("$name · 构建 ${plugin.version}")
                 Row {
                     Button(enabled = !blocked && inventory.enabled(id), onClick = {
                         if (id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {

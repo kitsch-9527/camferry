@@ -21,11 +21,14 @@ jobs:
         run: |
           mkdir -p release
           for generation in 1 2; do
-            build=$((generation + 5))
-            ./gradlew --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PgxVersion="$generation" -PdemoVersion="$generation" \
-              :camera-core:test :app:testDebugUnitTest :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug
+            build=$((generation + 7))
+            ./gradlew --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PtransferVersion="$generation" -PgxVersion="$generation" -PdemoVersion="$generation" \
+              :camera-core:test :app:testDebugUnitTest :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk "release/host-$build.apk"
             cp plugins/gx85/build/outputs/apk/debug/gx85-provider-debug.apk "release/gx85-$generation.apk"
+            for protocol in sony ezshare; do
+              cp "plugins/transfer/build/outputs/apk/$protocol/debug/transfer-provider-$protocol-debug.apk" "release/$protocol-$generation.apk"
+            done
             cp examples/provider/build/outputs/apk/debug/demo-provider-debug.apk "release/demo-$generation.apk"
           done
       - name: Verify packages and generate isolated catalogs
@@ -38,4 +41,4 @@ jobs:
         run: |
           gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease \
             --title "CamFerry Android QA $TAG" \
-            --notes "仅用于升级验证。使用独立测试包名和本次构建专用证书。先安装 host-6，再从应用内安装 gx85-1 或 demo-1、升级 host-7 后更新协议。"
+            --notes "仅用于升级验证。使用独立测试包名和本次构建专用证书。先安装 host-8，再从应用内安装 gx85-1 或 demo-1、升级 host-9 后更新协议。Sony 和 ezShare 为实验插件。"

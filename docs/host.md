@@ -19,7 +19,7 @@ camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开�
 | openAssetFile | 只读 asset URI，携带 session、folder、id、generation、variant | Android AssetFileDescriptor，文件只含请求的资源 |
 | close | session | 空 JSON 对象，允许重复关闭 |
 
-资源键独立于分组、缩略图和短期 URL。身份不确定时使用会话范围键，避免跨设备错误去重。v1 导入 PHOTO 下的 ORIGINAL，交付格式为 JPG 或 RW2。源格式、转换结果和未知种类单独建模。SyncJournal 提供检查点与候选项原子提交、重复发现去重、重启读取和发布确认。现有手动相册还没有调度增量发现；外部读取使用零偏移。接入真实增量和范围读取时，需验证卡端时间、代际和返回范围。
+资源键独立于分组、缩略图和短期 URL。身份不确定时使用会话范围键，避免跨设备错误去重。底座构建 8 支持 PHOTO 下的 ORIGINAL（JPG 或 RW2）及用户明确选择的 CONVERTED、DELIVERED（仅 JPG）。源格式、转换结果和未知种类单独建模。SyncJournal 提供检查点与候选项原子提交、重复发现去重、重启读取和发布确认。现有手动相册还没有调度增量发现；外部读取使用零偏移。接入真实增量和范围读取时，需验证卡端时间、代际和返回范围。
 
 ### 通用消息与失败处理
 
@@ -52,6 +52,13 @@ items 映射到 Page.media。可选 capturedAt 映射为 capturedAtMillis。asse
 ```text
 content://dev.camferry.plugin.demo/asset?session=s1&folder=&id=1&generation=g1&variant=JPG
 ```
+
+## 构建 8 的可选扩展
+
+- connect 可声明 identityScope 为 STABLE、DEVICE_ONLY 或 SESSION。旧协议缺省按 STABLE 处理。GX85 桥接显式采用 DEVICE_ONLY。新插件只有在设备与存储身份均有证据时才应选择 STABLE。
+- boundTransfer 为 true 时，插件应声明受同一签名权限保护的 dev.camferry.TRANSFER 服务，底座在文件描述符有效期间绑定它。没有该能力的插件仍用普通 AssetFileDescriptor。
+- DELIVERED 表示可导入、来源未核实的相机交付件。发出此角色的插件必须声明 minHost 至少为 8。详见[模型](data-model.md)与[虚拟机回归](protocol-validation.md)。
+- 底座按会话调用 prepare(keys)，默认校验来源。GX85 在此预解析 URL。单个或整页导入都通过 Session.open(key, 0)，传输结束后释放绑定和流。
 
 ## 本地验证
 
@@ -95,8 +102,8 @@ content://dev.camferry.plugin.demo/asset?session=s1&folder=&id=1&generation=g1&v
 
 在 GitHub Actions 手动执行 Android upgrade rehearsal。每次运行生成独立测试证书，同一轮验收只能使用同一预发布标签中的文件。请在测试设备按下列顺序验证。
 
-1. 安装 host-6，确认首页同时显示应用更新和新协议。先从应用内安装 demo-1。另用 gx85-1 和 gx85-2 重复升级验收，连接相机前核对底座版本至少为 6。
-2. 升级 host-7，重启后核对 demo 仍为 1，确认出现协议更新。
+1. 安装 host-8，确认首页同时显示应用更新和新协议。先从应用内安装 demo-1。另用 gx85-1 和 gx85-2 重复升级验收，连接相机前核对底座版本至少为 6。
+2. 升级 host-9，重启后核对 demo 仍为 1，确认出现协议更新。
 3. 更新 demo-2，核对系统包版本和管理页一致。停用后重启并确认仍停用。
 4. 启用后首次连接，打开测试相册，核对样例照片。下载后与 examples/provider/src/main/res/raw/sample.jpg 的 SHA-256 比较。
 5. 断开并删除协议，确认系统中包已移除，首页再次提示发现协议。恢复测试前的安装来源权限。

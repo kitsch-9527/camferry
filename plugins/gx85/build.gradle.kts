@@ -11,7 +11,7 @@ android {
             "com.kitsch.gx85sync.qa" else "com.kitsch.gx85sync"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("gxVersion").orElse("1").get().toInt()
+        versionCode = providers.gradleProperty("gxVersion").orElse("3").get().toInt()
         versionName = "1.$versionCode"
     }
     androidResources { noCompress += "jpg" }

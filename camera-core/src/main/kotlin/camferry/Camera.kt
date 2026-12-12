@@ -5,7 +5,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 enum class Kind { PHOTO, VIDEO, FILE, UNKNOWN }
-enum class Role { ORIGINAL, PREVIEW, CONVERTED }
+enum class Role { ORIGINAL, PREVIEW, CONVERTED, DELIVERED }
 data class Source(val adapter: String, val device: String, val storage: String) {
     init { require(listOf(adapter, device, storage).none { it.isBlank() }) }
 }
@@ -57,7 +57,29 @@ interface Adapter {
     suspend fun connect(address: String): Session
 }
 
+enum class IdentityScope { STABLE, DEVICE_ONLY, SESSION }
+
+fun Source.scoped(scope: IdentityScope, token: String): Source = when (scope) {
+    IdentityScope.SESSION -> copy(storage = "session:" + ResourceKey(this, "", token, "scope", "v1").digest())
+    else -> this
+}
+
+// Album rows group sibling variants. The journal always uses the full resource digest.
+fun ResourceKey.mediaId(): String = copy(variant = "media").digest()
+
+fun Asset.canImport(): Boolean = when (role) {
+    Role.ORIGINAL -> deliveredFormat == "JPG" || deliveredFormat == "RW2"
+    Role.DELIVERED, Role.CONVERTED -> deliveredFormat == "JPG"
+    Role.PREVIEW -> false
+}
+
+fun Media.importable(): List<Asset> = if (kind == Kind.PHOTO) assets.filter { it.canImport() } else emptyList()
+
 interface Session : Closeable {
+    val identityScope: IdentityScope get() = IdentityScope.STABLE
+    suspend fun prepare(keys: List<ResourceKey>) {
+        require(keys.all { it.source == source })
+    }
     val source: Source
     val sessionId: String
     suspend fun list(folder: String, cursor: Cursor?, limit: Int): Page

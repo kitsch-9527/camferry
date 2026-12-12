@@ -10,6 +10,7 @@ class ProviderAdapter(
     override val id: String,
     private val resolver: ContentResolver,
     private val components: ComponentManager,
+    private val context: android.content.Context? = null,
 ) : Adapter {
     private val base = Uri.Builder().scheme("content").authority(id).build()
 
@@ -18,10 +19,14 @@ class ProviderAdapter(
             putString("address", address)
             putInt("api", API)
         })
-        return RemoteSession(
-            Source(id, response.getString("device"), response.getString("storage")),
-            response.getString("session").also { require(it.isNotBlank()) },
-        )
+        return adopt(response)
+    }
+
+    internal fun adopt(response: JSONObject): Session {
+        val token = response.getString("session").also { require(it.isNotBlank()) }
+        val scope = IdentityScope.valueOf(response.optString("identityScope", "STABLE"))
+        val source = Source(id, response.getString("device"), response.getString("storage"))
+        return RemoteSession(source.scoped(scope, token), token, scope, response.optBoolean("boundTransfer"))
     }
 
     private fun request(method: String, args: Bundle): JSONObject {
@@ -34,8 +39,10 @@ class ProviderAdapter(
     private inner class RemoteSession(
         override val source: Source,
         override val sessionId: String,
+        override val identityScope: IdentityScope,
+        private val boundTransfer: Boolean,
     ) : Session {
-        private var closed = false
+        @Volatile private var closed = false
 
         override suspend fun list(folder: String, cursor: Cursor?, limit: Int): Page {
             check(!closed)
@@ -79,6 +86,12 @@ class ProviderAdapter(
             val uri = base.buildUpon().appendPath("asset").appendQueryParameter("session", sessionId)
                 .appendQueryParameter("folder", key.folder).appendQueryParameter("id", key.objectId)
                 .appendQueryParameter("generation", key.generation).appendQueryParameter("variant", key.variant).build()
+            if (boundTransfer && context != null) {
+                val stream = BoundTransfer(context.applicationContext, id).open {
+                    requireNotNull(resolver.openFileDescriptor(uri, "r"))
+                }
+                return Transfer(stream, 0, null)
+            }
             val descriptor = requireNotNull(resolver.openAssetFileDescriptor(uri, "r"))
             return Transfer(descriptor.createInputStream(), 0, descriptor.length.takeIf { it >= 0 })
         }

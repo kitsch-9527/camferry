@@ -37,12 +37,19 @@ class ImportJournal(private val dir: File) {
         Files.deleteIfExists(file(key).toPath())
     }
 
-    @Synchronized fun records(source: Source): List<ImportRecord> =
+    fun records(source: Source): List<ImportRecord> = matching { it == source }
+
+    // Only discard explicitly session-scoped jobs from a previous connection to this adapter.
+    fun expiredSessions(current: Source): List<ImportRecord> = matching {
+        it.adapter == current.adapter && it != current && it.storage.matches(Regex("session:[0-9a-f]{64}"))
+    }
+
+    @Synchronized private fun matching(accept: (Source) -> Boolean): List<ImportRecord> =
         dir.listFiles().orEmpty().filter { it.extension == "job" }.sortedBy { it.lastModified() }.mapNotNull { f ->
             try {
                 DataInputStream(f.inputStream().buffered()).use { input ->
                     val s = Source(input.readUTF(), input.readUTF(), input.readUTF())
-                    if (s != source) return@use null
+                    if (!accept(s)) return@use null
                     val key = ResourceKey(s, input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF())
                     require(file(key) == f)
                     val format = input.readUTF()

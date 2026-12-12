@@ -11,13 +11,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :demo-provider:assembleDebug :gx85-provider:assembleDebug :gx85-provider:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :transfer-provider:assembleDebug :transfer-provider:lintEzshareDebug :transfer-provider:lintSonyDebug :app:assembleDebugAndroidTest :demo-provider:assembleDebug :gx85-provider:assembleDebug :gx85-provider:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: debug-${{ github.sha }}
           path: |
             app/build/outputs/apk/debug/*.apk
+            plugins/transfer/build/outputs/apk/*/debug/*.apk
             plugins/gx85/build/outputs/apk/debug/*.apk
             examples/provider/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android 8 protocol regression
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          arch: x86
+          target: default
+          script: bash scripts/test-protocols.sh "$(adb get-serialno)"

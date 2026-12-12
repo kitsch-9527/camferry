@@ -20,7 +20,7 @@ android {
         manifestPlaceholders["appLabel"] = if (testChannel.isEmpty()) "CamFerry" else "CamFerry 测试"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (testChannel.isEmpty()) 6 else testBuild
+        versionCode = if (testChannel.isEmpty()) 8 else testBuild
         versionName = if (testChannel.isEmpty()) "0.3.0" else "0.3.0-test.$testBuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +34,8 @@ android {
         compose = true
     }
 
+    sourceSets["androidTest"].assets.srcDir("../examples/provider/src/main/res/raw")
+    sourceSets["androidTest"].assets.srcDir("src/test/resources")
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -78,6 +80,9 @@ kotlin {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation(project(":lumix"))
     implementation(project(":camera-core"))
     implementation("androidx.core:core-ktx:1.15.0")
