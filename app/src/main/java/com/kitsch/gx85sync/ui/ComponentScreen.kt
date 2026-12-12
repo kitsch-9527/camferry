@@ -85,7 +85,9 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val previous = inventory
                 inventory = manager.inventory()
+                if ((previous.installed.keys - inventory.installed.keys).isNotEmpty()) message = "协议已删除"
                 staged?.let { if (inventory.plan(it.component) == Decision.CURRENT) {
                     it.file.delete()
                     staged = null
@@ -172,6 +174,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                         inventory = manager.inventory()
                     }) { Text(if (enabled) "停用" else "启用") }
                     TextButton(enabled = !blocked, onClick = {
+                        message = ""
                         context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$id")))
                     }) { Text("删除协议") }
                 }

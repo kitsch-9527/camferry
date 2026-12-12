@@ -25,7 +25,7 @@ class ComponentManager(private val context: Context) {
     private val settings = context.getSharedPreferences("components", Context.MODE_PRIVATE)
     private val flags = PackageManager.GET_META_DATA or PackageManager.GET_SIGNATURES or PackageManager.GET_PROVIDERS
     private val hostInfo = pm.getPackageInfo(context.packageName, flags)
-    private val client = OkHttpClient.Builder().callTimeout(120, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
     private val directory = File(context.cacheDir, "updates")
     val repository get() = settings.getString("repo", "kitsch-9527/camferry").orEmpty()
     val automatic get() = settings.getBoolean("automatic", true)
@@ -94,9 +94,11 @@ class ComponentManager(private val context: Context) {
             "https://github.com/$repo/releases/download/$channel/catalog-${hostInfo.versionCode}.json"
         }
         val request = Request.Builder().url(url).build()
-        val json = client.newCall(request).execute().use {
-            check(it.isSuccessful) { "目录请求失败 HTTP ${it.code}" }
-            it.peekBody(512 * 1024).string()
+        val json = retryTransfer {
+            client.newCall(request).execute().use {
+                check(it.isSuccessful) { "目录请求失败 HTTP ${it.code}" }
+                it.peekBody(512 * 1024).string()
+            }
         }
         val releases = parse(repo, json)
         settings.edit().putString("repo", repo).putString(cacheKey, json)
@@ -120,8 +122,8 @@ class ComponentManager(private val context: Context) {
         }.also { require(it.distinctBy { entry -> entry.component.packageId }.size == it.size) }
     }
 
-    fun download(release: Release): Staged {
-        return client.newCall(Request.Builder().url(release.url).build()).execute().use {
+    fun download(release: Release): Staged = retryTransfer {
+        client.newCall(Request.Builder().url(release.url).build()).execute().use {
             check(it.isSuccessful && it.request.isHttps) { "下载失败 HTTP ${it.code}" }
             stage(requireNotNull(it.body).byteStream(), release)
         }
