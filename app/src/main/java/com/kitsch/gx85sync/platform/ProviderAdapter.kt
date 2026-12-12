@@ -5,34 +5,54 @@ import android.net.Uri
 import android.os.Bundle
 import camferry.*
 import org.json.JSONObject
+import kotlinx.coroutines.flow.first
 
 class ProviderAdapter(
     override val id: String,
     private val resolver: ContentResolver,
     private val components: ComponentManager,
     private val context: android.content.Context? = null,
+    private val photoCache: PhotoDiskCache? = null,
+    private val network: android.net.Network? = null,
+    private val settings: com.kitsch.gx85sync.data.SettingsStore? = null,
 ) : Adapter {
     private val base = Uri.Builder().scheme("content").authority(id).build()
 
     override suspend fun connect(address: String): Session {
-        val response = request("connect", Bundle().apply {
-            putString("address", address)
+        val profile = components.profile(id)
+        val args = Bundle().apply {
+            putString("address", profile.normalize(address))
             putInt("api", API)
-        })
-        return adopt(response)
-    }
-
-    internal fun adopt(response: JSONObject): Session {
+        }
+        for (control in profile.switches) {
+            val value = settings?.option(profile, control.key)?.first() ?: control.default
+            args.putBoolean("switch.${control.key}", value)
+        }
+        val response = request("connect", args)
         val token = response.getString("session").also { require(it.isNotBlank()) }
-        val scope = IdentityScope.valueOf(response.optString("identityScope", "STABLE"))
-        val source = Source(id, response.getString("device"), response.getString("storage"))
-        return RemoteSession(source.scoped(scope, token), token, scope, components.profile(id).origin, response.optBoolean("boundTransfer"))
+        try {
+            val scope = IdentityScope.valueOf(response.getString("identityScope"))
+            val source = Source(id, response.getString("device"), response.getString("storage"))
+            val declared = response.optJSONArray("capabilities")
+            val capabilities = Capability.entries.filterTo(mutableSetOf()) { capability ->
+                declared != null && (0 until declared.length()).any { declared.optString(it) == capability.name }
+            }
+            return RemoteSession(source.scoped(scope, token), token, scope, profile.origin,
+                capabilities, profile.networkHost(address))
+        } catch (error: Exception) {
+            runCatching { request("close", Bundle().apply { putString("session", token) }) }
+            throw error
+        }
     }
 
     private fun request(method: String, args: Bundle): JSONObject {
         check(components.inventory().enabled(id)) { "协议已停用或版本不兼容" }
         val response = resolver.call(base, method, null, args)
-        response?.getString("error")?.let { error(it) }
+        response?.getString("error")?.let { message ->
+            val code = response.getString("errorCode")
+            val kind = FailureKind.entries.find { it.name == code } ?: FailureKind.UNKNOWN
+            throw ProviderFailure(kind, message)
+        }
         return JSONObject(requireNotNull(response?.getString("result")) { "协议未响应" })
     }
 
@@ -41,13 +61,61 @@ class ProviderAdapter(
         override val sessionId: String,
         override val identityScope: IdentityScope,
         override val origin: PhotoOrigin,
-        private val boundTransfer: Boolean,
+        override val capabilities: Set<Capability>,
+        private val host: String?,
     ) : Session {
         @Volatile private var closed = false
+        private val cache = OriginalPreviewCache(photoCache)
+        private val plans = java.util.concurrent.ConcurrentHashMap<ResourceKey, JSONObject>()
+
+        override fun notifyImport(event: ImportEvent, total: Int, saved: Int) {
+            if (closed || Capability.IMPORT_EVENTS !in capabilities) return
+            request("importEvent", Bundle().apply {
+                putString("session", sessionId)
+                putString("event", event.name)
+                putInt("total", total)
+                putInt("saved", saved)
+            })
+        }
+
+        override suspend fun collectionState(folder: String): CollectionState? {
+            check(!closed)
+            if (Capability.DIRECTORY_STATE !in capabilities) return null
+            val state = request("probe", Bundle().apply {
+                putString("session", sessionId)
+                putString("folder", folder)
+            })
+            return CollectionState(state.optInt("total", -1).takeIf { it >= 0 },
+                state.optString("revision").takeIf { !state.isNull("revision") && it.isNotBlank() })
+        }
+
+        override suspend fun prepare(keys: List<ResourceKey>) {
+            super.prepare(keys)
+            check(!closed)
+            if (network == null || host == null || Capability.DIRECT_HTTP !in capabilities) return
+            for (key in keys.distinct()) {
+                if (plans.containsKey(key)) continue
+                // Only queued originals are eligible. Previews always use the provider.
+                try {
+                    val spec = request("original", Bundle().apply {
+                        putString("session", sessionId)
+                        putString("folder", key.folder)
+                        putString("id", key.objectId)
+                        putString("generation", key.generation)
+                        putString("variant", key.variant)
+                    })
+                    if (spec.has("url")) plans[key] = spec
+                } catch (error: ProviderFailure) {
+                    if (!error.kind.retryable) throw error
+                } catch (_: IllegalStateException) {
+                    // Optional plan unavailable. The read-only asset is still usable.
+                }
+            }
+        }
 
         override suspend fun list(folder: String, cursor: Cursor?, limit: Int): Page {
             check(!closed)
-            require(limit in 1..200)
+            require(limit in 1..camferry.MAX_PAGE_SIZE)
             require(cursor == null || cursor.session == sessionId && cursor.folder == folder)
             val page = request("list", Bundle().apply {
                 putString("session", sessionId)
@@ -61,33 +129,50 @@ class ProviderAdapter(
             return Page(
                 List(folders.length()) { index ->
                     val entry = folders.getJSONObject(index)
-                    Folder(entry.getString("id"), entry.getString("title"))
+                    Folder(entry.getString("id"), entry.getString("title"),
+                        entry.optLong("modifiedAt").takeIf { it > 0 },
+                        entry.optLong("firstPhotoAt").takeIf { it > 0 })
                 },
                 List(items.length()) { index ->
                     val entry = items.getJSONObject(index)
                     val assets = entry.getJSONArray("assets")
                     val kind = Kind.entries.find { it.name == entry.optString("kind") } ?: Kind.UNKNOWN
-                    Media(entry.getString("title"), kind, List(assets.length()) { i ->
+                    val fingerprint = entry.optString("deviceFingerprint").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+                    val media = Media(entry.getString("title"), kind, List(assets.length()) { i ->
                         val asset = assets.getJSONObject(i)
                         val key = ResourceKey(source, folder, asset.getString("id"),
                             asset.getString("generation"), asset.getString("variant"))
                         Asset(key, Role.valueOf(asset.getString("role")), asset.getString("format"),
                             asset.optString("sourceFormat").ifBlank { null },
-                            if (asset.isNull("size")) null else asset.getLong("size"))
+                            if (asset.isNull("size")) null else asset.getLong("size"), fingerprint,
+                            asset.optInt("previewRank"))
                     }, if (entry.isNull("capturedAt")) null else entry.getLong("capturedAt"))
+                    cache.register(media, entry.optString("fullPreview"))
+                    media
                 },
                 page.optString("next").takeIf { !page.isNull("next") && it.isNotBlank() }
                     ?.let { Cursor(sessionId, folder, it) },
+                page.optInt("total", -1).takeIf { it >= 0 },
             )
         }
 
         override suspend fun open(key: ResourceKey, offset: Long): Transfer {
             require(key.source == source && offset == 0L)
             check(!closed && components.inventory().enabled(id))
+            return cache.open(key) { openRemote(it) }
+        }
+
+        private fun openRemote(key: ResourceKey): Transfer {
+            val plan = plans[key]
+            if (plan != null && network != null && host != null) {
+                return NetworkOriginal.open(network.socketFactory, host, plan.getString("url"),
+                    plan.optString("agent", "CamFerry"), plan.optString("lengthHeader", "Content-Length"),
+                    plan.optString("dateHeader", "Date"))
+            }
             val uri = base.buildUpon().appendPath("asset").appendQueryParameter("session", sessionId)
                 .appendQueryParameter("folder", key.folder).appendQueryParameter("id", key.objectId)
                 .appendQueryParameter("generation", key.generation).appendQueryParameter("variant", key.variant).build()
-            if (boundTransfer && context != null) {
+            if (Capability.BOUND_TRANSFER in capabilities && context != null) {
                 val stream = BoundTransfer(context.applicationContext, id).open {
                     requireNotNull(resolver.openFileDescriptor(uri, "r"))
                 }
@@ -97,9 +182,11 @@ class ProviderAdapter(
             return Transfer(descriptor.createInputStream(), 0, descriptor.length.takeIf { it >= 0 })
         }
 
-        override fun close() {
+        @Synchronized override fun close() {
             if (!closed) {
                 closed = true
+                plans.clear()
+                cache.clear()
                 request("close", Bundle().apply { putString("session", sessionId) })
             }
         }

@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="CamFerry 测试协议" android:allowBackup="false">
+    <application android:label="CamFerry 测试协议" android:allowBackup="false" android:fullBackupContent="false"
+        android:icon="@drawable/ic_camera_provider" android:dataExtractionRules="@xml/data_extraction_rules">
+        <meta-data android:name="camferry.model" android:value="demo"/>
+        <meta-data android:name="camferry.label" android:value="演示协议"/>
+        <meta-data android:name="camferry.addressKind" android:value="NONE"/>
         <meta-data android:name="camferry.minApi" android:value="1"/>
         <meta-data android:name="camferry.maxApi" android:value="1"/>
         <meta-data android:name="camferry.minHost" android:value="4"/>

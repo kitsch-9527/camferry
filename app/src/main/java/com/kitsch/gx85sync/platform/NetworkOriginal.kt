@@ -19,10 +19,10 @@ internal object NetworkOriginal {
              lengthHeader: String, dateHeader: String): Transfer {
         val request = Request.Builder().url(url).header("User-Agent", agent)
             .header("Accept-Encoding", "identity").header("Connection", "close").build()
-        require(request.url.host == address && request.url.username.isEmpty() && request.url.password.isEmpty())
+        require(request.url.scheme == "http" && request.url.host == address && request.url.username.isEmpty() && request.url.password.isEmpty())
         val response = client.newBuilder().socketFactory(sockets).build().newCall(request).execute()
         try {
-            if (!response.isSuccessful) throw CameraHttpException(response.code,"HTTP ${response.code}")
+            if (response.code != 200) throw CameraHttpException(response.code,"HTTP ${response.code}")
             val body = requireNotNull(response.body)
             val total = response.header(lengthHeader)?.trim()?.toLongOrNull()?.takeIf { it > 0 }
                 ?: body.contentLength().takeIf { it >= 0 }

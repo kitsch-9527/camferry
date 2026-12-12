@@ -26,9 +26,10 @@ class UpgradeTest {
     private val raw = byteArrayOf(73,73,85,0) + ByteArray(4096) { it.toByte() }
     private val journal = ImportJournal(File(app.noBackupFilesDir,"imports"))
     private val key = ResourceKey(Source(PREFIX+"demo","demo","card"),"照片 A & B","1","v1","jpg")
-    private val demoFile = ConnectionProfile.legacy(PREFIX+"demo").origin.fileName(key.digest(),"JPG")
+    private val demoFile = manager.profile(PREFIX+"demo").origin.fileName(key.mediaId(),"JPG")
     private val photoId = "a".repeat(64)
-    private val gx = ConnectionProfile.gx85.origin
+    private val profile = manager.profile(PREFIX+"gx85")
+    private val gx = profile.origin
     private val names = listOf("demo","gx85","sony","ezshare")
     private val sony = PREFIX+"sony"
     private val card = PREFIX+"ezshare"
@@ -39,11 +40,10 @@ class UpgradeTest {
 
     @Test fun seed() = runBlocking {
         version(9)
-        settings.setCameraIp("192.168.54.77")
-        settings.setUseAccCtrl(false)
-        settings.setDownloadFormat(DownloadFormat.JPG_AND_RW2)
+        settings.setAddress(profile, "192.168.54.77")
+        settings.setOption(profile, false, "officialSession")
+        settings.setDownloadFormat(DownloadFormat.JPG_AND_RAW)
         settings.setAlbumGridMode(false)
-        File(app.filesDir,"m1-uuid").writeText(settings.getOrCreateAccCtrlUuid())
         for ((type,bytes) in listOf(DownloadFileType.JPG to jpg,DownloadFileType.RW2 to raw)) {
             val pending = host.mediaStore.createPending(gx.fileName(photoId,type.extension),type,null)
             requireNotNull(host.mediaStore.openOutputStream(pending)).use { it.write(bytes) }
@@ -68,15 +68,14 @@ class UpgradeTest {
         assertEquals(5,manager.inventory().installed.size)
         manager.enable(sony,false)
         manager.automatic(false)
-        journal.store(ImportRecord(key,"JPG",demoFile,"test",jpg.size.toLong(),key.digest(),false))
+        journal.store(ImportRecord(key,"JPG",demoFile,"test",jpg.size.toLong(),key.mediaId()))
     }
 
     private suspend fun existing() {
-        assertEquals("192.168.54.77",settings.cameraIp.first())
-        assertFalse(settings.useAccCtrl.first())
+        assertEquals("192.168.54.77",settings.address(profile).first())
+        assertFalse(settings.option(profile, "officialSession").first())
         assertFalse(settings.albumGridMode.first())
-        assertEquals(DownloadFormat.JPG_AND_RW2,settings.downloadFormat.first())
-        assertEquals(File(app.filesDir,"m1-uuid").readText(),settings.getOrCreateAccCtrlUuid())
+        assertEquals(DownloadFormat.JPG_AND_RAW,settings.downloadFormat.first())
         assertTrue(photoId in settings.downloadedIds.first())
         assertTrue(photoId in settings.downloadedRawIds.first())
         for ((type,bytes) in listOf(DownloadFileType.JPG to jpg,DownloadFileType.RW2 to raw)) {
@@ -84,7 +83,7 @@ class UpgradeTest {
             assertArrayEquals(bytes,requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBytes() })
         }
         val groups = host.localGalleryRepository.scanAllGroups(null)
-        val origins = listOf(gx, ConnectionProfile.legacy(sony).origin, ConnectionProfile.legacy(card).origin)
+        val origins = listOf(gx, PhotoOrigin(sony,"ILCE-7S"), PhotoOrigin(card,"ezShare"))
         val all = com.kitsch.gx85sync.ui.gallery.GalleryUiState(allGroups = groups)
         val expected = if (groups.any { it.jpg?.displayName == demoFile }) 16 else 15
         assertEquals(expected,all.filteredGroups.size)
@@ -153,7 +152,7 @@ class UpgradeTest {
         settings.setAddress(profile,"")
         assertEquals("192.168.122.1",settings.address(profile).first())
         assertEquals("192.168.4.33",settings.address(manager.profile(card)).first())
-        assertEquals("192.168.54.77",settings.cameraIp.first())
+        assertEquals("192.168.54.77",settings.address(this@UpgradeTest.profile).first())
     }
 
     @Test fun removed() = runBlocking {

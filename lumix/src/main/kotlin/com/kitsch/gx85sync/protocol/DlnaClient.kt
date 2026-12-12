@@ -30,7 +30,7 @@ class DlnaClient(
             .build()
         AppLog.d("DLNA", "Browse start=$startIndex count=$count -> $controlUrl")
         http.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val text = response.body.string()
             AppLog.d("DLNA", "Browse HTTP ${response.code}, ${text.length} chars")
             val hasFault = text.contains("Fault", ignoreCase = true) ||
                 text.contains("UPnPError", ignoreCase = true)

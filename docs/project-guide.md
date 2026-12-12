@@ -1,6 +1,6 @@
 # CamFerry 项目手册
 
-2026-12-12 · 构建 10 · Android 8.0 起 · 插件 API 1 · [系统架构](camferry-architecture.md) · [验收证据](m1-verification.md)
+[首发计划](release-1.0.0.md) · 目标版本 1.0.0 · Android 8.0 起 · 插件 API 1 · [系统架构](camferry-architecture.md) · [验收证据](m1-verification.md)
 
 ## 1. 项目定位
 
@@ -12,22 +12,22 @@ CamFerry（相机摆渡）让用户通过本地 Wi-Fi 将相机或无线存储�
 
 ## 2. 获取与选择组件
 
-[仓库](https://github.com/kitsch-9527/camferry) · [发布列表](https://github.com/kitsch-9527/camferry/releases) · [M1 测试批次](https://github.com/kitsch-9527/camferry/releases/tag/qa-48963861766-1) · [问题反馈](https://github.com/kitsch-9527/camferry/issues)
+[仓库](https://github.com/kitsch-9527/camferry) · [发布列表](https://github.com/kitsch-9527/camferry/releases) · [M1 验收记录](m1-verification.md) · [问题反馈](https://github.com/kitsch-9527/camferry/issues)
 
-当前稳定目录为空。M1 是升级演练用的预发布。请在独立测试环境使用同一批次的底座和插件，跨批次临时签名可能不同。QA 底座有独立包名，插件包名与其他通道共用。已有其他通道安装时，建议另建虚拟机，避免覆盖用户环境。
+应用与三个随附插件的首个正式版本均为 1.0.0。M1 仅供内部升级演练，QA 插件与正式插件共用包名，应在独立测试环境使用。
 
 | 设备 | 选择 | 当前可验证范围 | 仍需验证 |
 | --- | --- | --- | --- |
-| Panasonic DMC-GX85 | gx85 | 固件 1.30 有[历史实机记录](gx85-device-test-2026-12-12.md)，支持专用相册、JPG 和 RW2 | 构建 10 实机回归、换卡同号、锁屏 |
-| Sony α7S 一代 ILCE-7S | sony | 模拟设备描述、目录和 JPEG 交付 | 真机握手、权限、交付尺寸与是否原片 |
-| ezShare 无线卡 | ezshare | 模拟目录、批量 JPEG 导入 | 实卡接口变体、卡身份与休眠 |
+| Panasonic DMC-GX85 | gx85 | 固件 1.30 有[历史实机记录](gx85-device-test-2026-12-12.md)，支持专用相册、JPG 和 RW2 | 首发包实机回归、换卡同号、锁屏 |
+| Sony α7S 一代 ILCE-7S | sony | [实机记录](sony-transfer.md)，实测原图 JPG 和机身转换 JPG | 仅传输 JPG，长时间后台传输待验证 |
+| ezShare 无线卡 | ezshare | [实卡 JPG 和 ARW 导入](unified-provider-verification.md) | 实卡接口变体、卡身份与休眠 |
 | 无相机 | demo | 合成资源、插件生命周期、任务恢复 | 不能证明相机兼容性 |
 
 详细证据见[协议验证](protocol-validation.md)、[GX85 协议](lumix.md)和[无线卡评估](ezshare-compatibility.md)。
 
 ## 3. 第一次使用
 
-1. **有互联网时准备。** 在虚拟机安装同轮 host-10，或从 host-9 开始复现升级。打开「设置 → 应用与协议」，检查更新，选择需要的协议并确认系统安装。也可选择本地 APK。安装后确认插件已启用。
+1. **安装应用和插件。** 从正式发布页下载并安装主应用。在首页的「插件管理」选择随附插件，按系统提示确认安装并启用。安装随附插件无需互联网。
 2. **配置当前机型。** 在对应协议的连接设置中读取默认地址，只有设备实际地址不同时才修改。GX85 使用 IPv4 地址，Sony 使用设备描述地址，ezShare 使用 HTTP 地址。恢复默认只清除该机型的覆盖值。
 3. **连接相机。** 在系统 Wi-Fi 设置加入相机热点。GX85 切到回放模式，在首页检测并按机身提示确认。通用协议从协议管理页连接。相机热点可能没有外网，更新软件可等切回互联网。
 4. **选片与导入。** 浏览设备目录，选择可用格式并开始下载。GX85 可同时选 JPG 与 RW2。允许通知后可从通知栏查看进度。传输期间保持相机供电和热点连接。

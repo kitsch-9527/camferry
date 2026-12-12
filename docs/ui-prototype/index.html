@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8faf5">
+  <title>CamFerry · Android 交互设计稿</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <header class="studio-header">
+    <div class="studio-brand"><img src="../frame-import-icon-concept.png" alt=""><span>CamFerry</span><span class="studio-divider"></span><span class="studio-type">设计预览</span></div>
+    <button class="theme-button" type="button" data-action="theme" aria-label="切换深色主题"></button>
+  </header>
+  <main class="studio">
+    <section class="intro" aria-labelledby="prototype-title">
+      <span class="kicker"><span></span> ANDROID · MATERIAL 3</span>
+      <h1 id="prototype-title">从相机，<br>到手机<span>。</span></h1>
+      <p>浏览相机里的照片，选好 JPG 或 RAW，一次导入到手机。</p>
+      <div class="flow-links" aria-label="主要页面">
+        <button class="flow" type="button" data-action="demo-camera" data-step="camera"><span class="flow-icon" data-icon="camera"></span><span><strong>相机相册</strong><small>连接、预览与批量选片</small></span><span data-icon="arrow-right"></span></button>
+        <button class="flow" type="button" data-action="route:gallery" data-step="gallery"><span class="flow-icon" data-icon="gallery"></span><span><strong>已导入</strong><small>离线浏览 JPG 和 RAW</small></span><span data-icon="arrow-right"></span></button>
+        <button class="flow" type="button" data-action="route:tasks" data-step="tasks"><span class="flow-icon" data-icon="tasks"></span><span><strong>导入任务</strong><small>查看进度、取消与重试</small></span><span data-icon="arrow-right"></span></button>
+      </div>
+    </section>
+    <section class="stage" aria-label="可交互 Android 原型">
+      <div class="phone" id="app">
+        <div class="system" id="system-bar">
+          <span class="system-start" aria-hidden="true"><time>9:41</time><span id="status-downloads"></span></span>
+          <span class="system-icons" aria-hidden="true"><span data-icon="wifi"></span><span class="signal"></span><span class="battery"></span></span>
+          <button type="button" class="system-shade-trigger" data-action="open-shade" aria-label="打开 Android 通知栏" aria-controls="shade" aria-expanded="false"></button>
+        </div>
+        <div id="toolbar"></div>
+        <div class="view" id="view" role="region" aria-label="当前页面" tabindex="-1"></div>
+        <div id="app-bottom"></div>
+        <div class="gesture" aria-hidden="true"><span></span></div>
+        <div id="notification" class="notification" role="status" aria-live="polite"></div>
+        <dialog id="sheet" class="sheet"></dialog>
+        <section id="shade" class="shade" role="dialog" aria-modal="true" aria-labelledby="shade-title" hidden>
+          <div class="shade-header" id="shade-handle">
+            <span class="shade-grip" aria-hidden="true"></span>
+            <div class="shade-status"><time aria-hidden="true">9:41</time><span class="system-icons" aria-hidden="true"><span data-icon="wifi"></span><span class="signal"></span><span class="battery"></span></span></div>
+            <div class="shade-heading"><h2 id="shade-title" tabindex="-1">通知</h2><button type="button" class="icon-button" data-action="close-shade" aria-label="收起通知栏"><span data-icon="up"></span></button></div>
+          </div>
+          <div id="shade-notifications" class="shade-notifications"></div>
+          <div class="shade-gesture" aria-hidden="true"><span></span></div>
+        </section>
+      </div>
+      <p class="stage-label"><span></span> 可交互原型 <span class="stage-dot"></span> 模拟相机数据</p>
+    </section>
+    <aside class="controls" aria-label="原型导航">
+      <div class="controls-heading"><span data-icon="sliders"></span><h2>原型导航</h2></div>
+      <h3 class="controls-label">功能页面</h3>
+      <div id="feature-links" class="feature-links"></div>
+      <h3 class="controls-label">连接与导入场景</h3>
+      <div id="scenes" class="scenes"></div>
+      <button class="reset" type="button" data-action="reset"><span data-icon="refresh"></span> 重置演示</button>
+    </aside>
+  </main>
+</body>
+</html>

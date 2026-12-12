@@ -9,26 +9,22 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      UPDATE_REPOSITORY: ${{ vars.UPDATE_REPOSITORY }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
-        with:
-          ref: 56d072788e9b99f7667d9a5ab57887840a221e5f
-          path: baseline
-          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build launch baseline and candidate with the same QA signer
+      - name: Verify in-place upgrades within the current plugin contract
         run: |
           mkdir -p release
           for generation in 1 2; do
             build=$((generation + 8))
-            root=baseline
-            if [[ "$generation" == 2 ]]; then root=.; fi
+            root=.
             ./gradlew -p "$root" --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PtransferVersion="$generation" -PgxVersion="$generation" -PdemoVersion="$generation" \
               :camera-core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
             cp "$root/app/build/outputs/apk/debug/app-debug.apk" "release/host-$build.apk"
@@ -87,4 +83,4 @@ jobs:
         run: |
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "CamFerry M1 QA $TAG" \
-            --notes "仅限独立测试环境。同轮签名，先安装 host-9 和各协议 1，再升级 host-10 和协议 2。Sony 和 ezShare 为实验插件。"
+            --notes "仅限独立测试环境。同轮签名，先安装 host-9 和各协议 1，再升级 host-10 和协议 2。ez Share 为正式插件，Sony 为实验插件。"

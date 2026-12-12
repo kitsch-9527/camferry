@@ -320,7 +320,7 @@ class CameraRepository(
             if (!response.isSuccessful) {
                 throw CameraHttpException(response.code, "GET $url -> HTTP ${response.code}")
             }
-            return response.body?.string().orEmpty()
+            return response.body.string()
         }
     }
 }

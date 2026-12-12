@@ -9,7 +9,6 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.provider.Settings
 import com.kitsch.gx85sync.core.AppLog
-import com.kitsch.gx85sync.core.HostDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +17,7 @@ import java.net.Inet4Address
 data class CameraNetworkState(
     val connected: Boolean = false,
     val phoneIp: String? = null,
-    val cameraIp: String = HostDefaults.CAMERA_IP,
+    val cameraIp: String = "",
     val interfaceName: String? = null,
     val network: Network? = null,
 )
@@ -30,9 +29,10 @@ class CameraNetworkMonitor(context: Context) {
     private val _state = MutableStateFlow(CameraNetworkState())
     val state: StateFlow<CameraNetworkState> = _state.asStateFlow()
     private var callback: ConnectivityManager.NetworkCallback? = null
-    @Volatile private var monitoredCameraIp: String = HostDefaults.CAMERA_IP
+    val monitoring get() = callback != null
+    @Volatile private var monitoredCameraIp: String = ""
 
-    @Suppress("DEPRECATION")
+    private val wifiNetworks = java.util.concurrent.CopyOnWriteArraySet<Network>()
     @Synchronized fun refresh(cameraIp: String = monitoredCameraIp): CameraNetworkState {
         monitoredCameraIp = cameraIp
         val network = findCameraNetwork(cameraIp)
@@ -48,6 +48,7 @@ class CameraNetworkMonitor(context: Context) {
             interfaceName = linkProperties?.interfaceName,
             network = network,
         )
+        if (_state.value == newState) return newState
         _state.value = newState
         AppLog.d(
             "Network",
@@ -60,7 +61,7 @@ class CameraNetworkMonitor(context: Context) {
         val octets = cameraIp.split('.').map { it.toIntOrNull() ?: return null }
         if (octets.size != 4 || octets.any { it !in 0..255 }) return null
         val address = java.net.InetAddress.getByAddress(octets.map { it.toByte() }.toByteArray())
-        return connectivityManager.allNetworks.firstOrNull { network ->
+        return (wifiNetworks + listOfNotNull(connectivityManager.activeNetwork)).firstOrNull { network ->
             val capabilities = connectivityManager.getNetworkCapabilities(network)
                 ?: return@firstOrNull false
             if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
@@ -74,7 +75,7 @@ class CameraNetworkMonitor(context: Context) {
         }
     }
 
-    fun startMonitoring(cameraIp: String) {
+    @Synchronized fun startMonitoring(cameraIp: String) {
         stopMonitoring()
         monitoredCameraIp = cameraIp
         val request = NetworkRequest.Builder()
@@ -82,6 +83,7 @@ class CameraNetworkMonitor(context: Context) {
             .build()
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                wifiNetworks.add(network)
                 refresh(monitoredCameraIp)
             }
 
@@ -90,6 +92,7 @@ class CameraNetworkMonitor(context: Context) {
             }
 
             override fun onLost(network: Network) {
+                wifiNetworks.remove(network)
                 refresh(monitoredCameraIp)
             }
 
@@ -97,15 +100,16 @@ class CameraNetworkMonitor(context: Context) {
                 refresh(monitoredCameraIp)
             }
         }
-        callback = networkCallback
         runCatching { connectivityManager.registerNetworkCallback(request, networkCallback) }
+            .onSuccess { callback = networkCallback }
             .onFailure { AppLog.w("Network", "注册网络回调失败: ${it.message}") }
         refresh(cameraIp)
     }
 
-    fun stopMonitoring() {
+    @Synchronized fun stopMonitoring() {
         callback?.let { connectivityManager.unregisterNetworkCallback(it) }
         callback = null
+        wifiNetworks.clear()
     }
 
     fun openWifiSettings() {

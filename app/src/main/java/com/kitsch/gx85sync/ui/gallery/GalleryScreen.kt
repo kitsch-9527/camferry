@@ -1,75 +1,23 @@
 package com.kitsch.gx85sync.ui.gallery
 
 import android.content.Intent
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import com.kitsch.gx85sync.R
 import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.data.GalleryFilter
-import com.kitsch.gx85sync.data.LocalPhotoGroup
-import com.kitsch.gx85sync.protocol.DownloadFileType
-import com.kitsch.gx85sync.ui.AppViewModelFactory
-import java.util.Locale
+import com.kitsch.gx85sync.ui.*
+import com.kitsch.gx85sync.ui.components.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,422 +30,142 @@ fun GalleryScreen(
     val pageGroups = state.filteredGroups
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
-        onPauseOrDispose { }
+        onPauseOrDispose {}
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("已同步相册（离线）")
-                        Text(
-                            text = "${pageGroups.size} 组 · ${state.visibleFiles} 个文件",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("返回") }
-                },
-                actions = {
-                    TextButton(onClick = viewModel::toggleViewMode) {
-                        Text(if (state.isGridMode) "列表" else "宫格")
-                    }
-                    TextButton(
-                        onClick = viewModel::refresh,
-                        enabled = !state.loading,
-                    ) {
-                        Text("刷新")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+    val library = remember(pageGroups) { PhotoLibrary(pageGroups.map { it.photo() }) }
+    val context = LocalContext.current
+    val permission = android.Manifest.permission.READ_EXTERNAL_STORAGE
+    val launcher =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) {
-            val origins = remember(state.allGroups) { state.allGroups.map { it.origin }.distinct().sortedBy { it.display } }
-            if (origins.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = state.origin == null, onClick = { viewModel.selectOrigin(null) },
-                        label = { Text("全部机型") })
-                    origins.forEach { origin ->
-                        FilterChip(selected = state.origin == origin, onClick = { viewModel.selectOrigin(origin) },
-                            label = { Text(origin.display) })
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                GalleryFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = state.filter == filter,
-                        onClick = { viewModel.setFilter(filter) },
-                        label = { Text(filter.label) },
-                    )
-                }
-            }
-
+            if (it) viewModel.refresh()
+        }
+    Scaffold(topBar = { MainBar(1, viewModel::refresh) }, bottomBar = { Dock(1) }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
             when {
-                state.loading && state.allGroups.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                android.os.Build.VERSION.SDK_INT < 29 &&
+                    context.checkSelfPermission(permission) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED ->
+                    Empty(R.drawable.ic_gallery, "需要存储权限", "允许后可以查看已导入的照片。") {
+                        PrimaryButton(onClick = { launcher.launch(permission) }) { Text("授权并继续") }
                     }
-                }
-
-                pageGroups.isEmpty() -> {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (state.allGroups.isEmpty()) "暂无已同步照片" else "当前机型和格式下没有照片",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                state.allGroups.isEmpty() && state.loading ->
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.allGroups.isEmpty() ->
+                    Empty(R.drawable.ic_gallery, "还没有已导入的照片", "从相机导入后，你可以在这里离线查看。") {
+                        PrimaryButton(onClick = onBack) { Text("前往相机") }
                     }
-                }
-
-                state.isGridMode -> {
+                else ->
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        if (state.isGridMode) GridCells.Adaptive(100.dp) else GridCells.Fixed(1),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(pageGroups, key = { it.key }) { group ->
-                            LocalGridCard(
-                                group = group,
-                                onClick = { viewModel.openPreview(group) },
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(pageGroups, key = { it.key }) { group ->
-                            LocalListRow(
-                                group = group,
-                                onClick = { viewModel.openPreview(group) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    state.previewGroup?.let { preview ->
-        val index = pageGroups.indexOfFirst { it.key == preview.key }.coerceAtLeast(0)
-        // Keep paging stable when a background batch publishes new files.
-        val snapshot = remember(preview.key) { pageGroups to index }
-        LocalPhotoViewerDialog(
-            groups = snapshot.first,
-            initialIndex = snapshot.second,
-            onDismiss = viewModel::closePreview,
-        )
-    }
-}
-
-@Composable
-private fun LocalGridCard(
-    group: LocalPhotoGroup,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val file = group.thumbnailFile
-    val request = remember(group.key, file?.uri) {
-        ImageRequest.Builder(context)
-            .data(file?.uri)
-            .size(256, 256)
-            .diskCacheKey("local_thumb_${group.key}_${file?.type?.name}")
-            .memoryCacheKey("local_thumb_${group.key}_${file?.type?.name}")
-            .crossfade(120)
-            .build()
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            ) {
-                AsyncImage(
-                    model = request,
-                    contentDescription = group.key,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Surface(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                ) {
-                    Text(
-                        text = group.formatBadge,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Text(
-                text = group.origin.display + " · " + group.key.takeLast(8),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LocalListRow(
-    group: LocalPhotoGroup,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val file = group.thumbnailFile
-    val request = remember(group.key, file?.uri) {
-        ImageRequest.Builder(context)
-            .data(file?.uri)
-            .size(256, 256)
-            .diskCacheKey("local_thumb_${group.key}_${file?.type?.name}")
-            .memoryCacheKey("local_thumb_${group.key}_${file?.type?.name}")
-            .crossfade(120)
-            .build()
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AsyncImage(
-                model = request,
-                contentDescription = group.key,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = group.origin.display + " · " + group.key.takeLast(8),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sizeDesc = buildString {
-                    group.jpg?.let { append("JPG ${formatBytes(it.sizeBytes)}") }
-                    if (group.hasJpg && group.hasRaw) append(" · ")
-                    group.raw?.let { append("RAW ${formatBytes(it.sizeBytes)}") }
-                }
-                Text(
-                    text = sizeDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = file?.sourceLabel.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocalPhotoViewerDialog(
-    groups: List<LocalPhotoGroup>,
-    initialIndex: Int,
-    onDismiss: () -> Unit,
-) {
-    if (groups.isEmpty()) return
-    val pagerState = rememberPagerState(
-        initialPage = initialIndex.coerceIn(0, groups.lastIndex),
-        pageCount = { groups.size },
-    )
-    val group = groups[pagerState.currentPage]
-    var viewingRaw by remember(group.key) { mutableStateOf(!group.hasJpg && group.hasRaw) }
-    val activeFile = if (viewingRaw && group.raw != null) group.raw else (group.jpg ?: group.raw)
-    val context = LocalContext.current
-    var currentPageScale by remember(pagerState.currentPage) { mutableFloatStateOf(1f) }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = currentPageScale <= 1.05f,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val pageGroup = groups[page]
-                val pageFile = if (page == pagerState.currentPage && viewingRaw && pageGroup.raw != null) {
-                    pageGroup.raw
-                } else {
-                    pageGroup.jpg ?: pageGroup.raw
-                }
-
-                var scale by remember(pageGroup.key, pageFile?.uri) { mutableFloatStateOf(1f) }
-                var offset by remember(pageGroup.key, pageFile?.uri) { mutableStateOf(Offset.Zero) }
-                val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-                    val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
-                    scale = nextScale
-                    if (page == pagerState.currentPage) currentPageScale = nextScale
-                    offset = if (nextScale > 1f) offset + panChange else Offset.Zero
-                }
-
-                val request = remember(pageFile?.uri) {
-                    ImageRequest.Builder(context)
-                        .data(pageFile?.uri)
-                        .crossfade(120)
-                        .build()
-                }
-
-                AsyncImage(
-                    model = request,
-                    contentDescription = pageFile?.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(pageGroup.key, pageFile?.uri) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (scale > 1.2f) {
-                                        scale = 1f
-                                        offset = Offset.Zero
-                                    } else {
-                                        scale = 2.5f
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column {
+                                AlbumTitle(
+                                    "手机相册",
+                                    "${pageGroups.size} 张照片 · 可离线查看",
+                                    state.isGridMode,
+                                    viewModel::toggleViewMode,
+                                )
+                                val origins =
+                                    remember(state.allGroups) {
+                                        state.allGroups
+                                            .map { it.origin }
+                                            .distinct()
+                                            .sortedBy { it.display }
                                     }
-                                    if (page == pagerState.currentPage) currentPageScale = scale
-                                },
-                            )
-                        }
-                        .transformable(transformState, enabled = scale > 1.05f)
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offset.x,
-                            translationY = offset.y,
-                        ),
-                )
-            }
+                                if (origins.size > 1) {
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = state.origin == null,
+                                            onClick = { viewModel.selectOrigin(null) },
+                                            label = { Text("全部机型") },
+                                        )
+                                        origins.forEach { origin ->
+                                            FilterChip(
+                                                selected = state.origin == origin,
+                                                onClick = { viewModel.selectOrigin(origin) },
+                                                label = { Text(origin.display) },
+                                            )
+                                        }
+                                    }
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    GalleryFilter.entries.forEach { filter ->
+                                        FilterChip(
+                                            selected = state.filter == filter,
+                                            onClick = { viewModel.setFilter(filter) },
+                                            label = { Text(filter.label) },
+                                        )
+                                    }
+                                }
 
-            // Top bar with JPG/RAW toggle when paired
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .align(Alignment.TopCenter),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text("关闭", color = Color.White)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = group.origin.display,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${pagerState.currentPage + 1}/${groups.size} · ${if (activeFile?.type == DownloadFileType.RW2) "RAW 预览" else "JPEG"} · ${formatBytes(activeFile?.sizeBytes ?: 0L)}",
-                        color = Color.LightGray,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                if (group.hasJpg && group.hasRaw) {
-                    TextButton(onClick = { viewingRaw = !viewingRaw }) {
-                        Text(if (viewingRaw) "切JPG" else "切RAW", color = Color.White)
-                    }
-                } else {
-                    Spacer(Modifier.size(48.dp))
-                }
-            }
-
-            // Bottom bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 24.dp)
-                    .align(Alignment.BottomCenter),
-                contentAlignment = Alignment.Center,
-            ) {
-                activeFile?.let { file ->
-                    Button(
-                        onClick = {
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = file.type.mimeType
-                                putExtra(Intent.EXTRA_STREAM, file.uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                if (pageGroups.isEmpty()) Section("当前筛选条件下暂无照片")
                             }
-                            context.startActivity(Intent.createChooser(share, "分享 ${file.displayName}"))
-                        },
-                    ) {
-                        Text("分享")
+                        }
+                        photos(library, state.isGridMode) { viewModel.openPreview(it.source) }
                     }
-                }
             }
         }
     }
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val mb = bytes / (1024.0 * 1024.0)
-    return if (mb >= 1.0) {
-        String.format(Locale.US, "%.1f MB", mb)
-    } else {
-        String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+    state.previewGroup?.let { group ->
+        val snapshot = remember(group.key) { library.ordered }
+        var raw by remember { mutableStateOf(false) }
+        PhotoViewer(
+            snapshot,
+            snapshot.indexOfFirst { it.id == group.key },
+            viewModel::closePreview,
+            preloadLocalPages = true,
+            information = { photo ->
+                val group = photo.source
+                val file = (if (raw) group.raw else null) ?: group.thumbnailFile
+                if (file != null) key(file.uri) { PhotoInfoAction(file) }
+            },
+            preview = { if (raw) it.source.raw?.uri ?: it.preview else it.preview },
+        ) { photo ->
+            val current = photo.source
+            val file = (if (raw) current.raw else null) ?: current.thumbnailFile
+            if (current.hasRaw && current.hasJpg)
+                QuietButton(onClick = { raw = !raw }) { Text(if (raw) "切换 JPG" else "切换 RAW") }
+            if (file != null) {
+                fun send(share: Boolean) {
+                    val intent =
+                        if (share)
+                            Intent(Intent.ACTION_SEND)
+                                .setType(file.type.mimeType)
+                                .putExtra(Intent.EXTRA_STREAM, file.uri)
+                        else Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.type.mimeType)
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching {
+                            context.startActivity(
+                                Intent.createChooser(intent, if (share) "分享照片" else "打开照片")
+                            )
+                        }
+                        .onFailure {
+                            android.widget.Toast.makeText(
+                                    context,
+                                    "没有可用的应用",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                )
+                                .show()
+                        }
+                }
+                QuietButton(onClick = { send(false) }) { Text("打开") }
+                PrimaryButton(onClick = { send(true) }) { Text("分享") }
+            }
+        }
     }
 }

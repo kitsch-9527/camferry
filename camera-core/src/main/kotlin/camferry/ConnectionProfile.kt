@@ -1,20 +1,39 @@
 package camferry
 
+import com.kitsch.gx85sync.protocol.DownloadFileType
+
 import java.net.URI
 
 enum class AddressKind { IPV4, HTTP, DESCRIPTION, NONE }
+
+data class PluginSwitch(val key: String, val label: String, val default: Boolean = true) {
+    init {
+        require(key.matches(Regex("[a-z][a-zA-Z0-9_]{0,47}")))
+        require(label.isNotBlank())
+    }
+}
 
 /** A stable settings namespace, independent of APK version, label and negotiated session ID. */
 data class ConnectionProfile(
     val plugin: String, val model: String, val label: String,
     val defaultAddress: String, val kind: AddressKind,
+    val autoConnect: Boolean = false,
+    val experimental: Boolean = false,
+    val switches: List<PluginSwitch> = emptyList(),
 ) {
     init {
+        require(switches.distinctBy { it.key }.size == switches.size)
         require(plugin.startsWith(PREFIX) && plugin.removePrefix(PREFIX).matches(Regex("[a-z][a-z0-9_]*")))
         require(model.matches(Regex("[A-Za-z0-9_-]{1,64}")))
     }
 
     val namespace = "camera/$plugin/$model/"
+    fun networkHost(input: String): String? {
+        val address = normalize(input)
+        if (address.isEmpty()) return null
+        return URI(if (address.startsWith("http://")) address else "http://$address").host
+    }
+
     fun normalize(input: String): String {
         val value = input.trim().ifEmpty { defaultAddress }
         if (kind == AddressKind.NONE) return ""
@@ -30,16 +49,6 @@ data class ConnectionProfile(
         return value
     }
 
-    companion object {
-        val gx85 = ConnectionProfile(PREFIX+"gx85","DMC-GX85","Panasonic GX85","192.168.54.1",AddressKind.IPV4)
-        fun legacy(id: String) = when (id) {
-            gx85.plugin -> gx85
-            PREFIX+"sony" -> ConnectionProfile(id,"ILCE-7S","Sony α7S","192.168.122.1",AddressKind.DESCRIPTION)
-            PREFIX+"ezshare" -> ConnectionProfile(id,"ezShare","ezShare","192.168.4.1",AddressKind.HTTP)
-            PREFIX+"demo" -> ConnectionProfile(id,"demo","演示协议","",AddressKind.NONE)
-            else -> ConnectionProfile(id,"default",id.removePrefix(PREFIX),"",AddressKind.HTTP)
-        }
-    }
 }
 
 /** Stored in the published basename, survives plugin removal. Never embeds IP, serial or session ID. */
@@ -49,13 +58,14 @@ data class PhotoOrigin(val plugin: String, val model: String) {
         val suffix = plugin.removePrefix(PREFIX)
         require(plugin.startsWith(PREFIX) && suffix.matches(Regex("[a-z][a-z0-9_]{0,63}")))
         require(model.matches(Regex("[A-Za-z0-9_-]{1,64}")))
-        require(id.matches(Regex("[0-9a-f]{64}")) && extension in setOf("JPG","RW2"))
+        require(id.matches(Regex("[0-9a-f]{64}")) && DownloadFileType.entries.any { it.extension == extension })
         return "CF1~$suffix~$model~$id.$extension"
     }
     companion object {
-        private val pattern = Regex("CF1~([a-z][a-z0-9_]{0,63})~([A-Za-z0-9_-]{1,64})~[0-9a-f]{64}[.](JPG|RW2)")
+        private val pattern = Regex("CF1~([a-z][a-z0-9_]{0,63})~([A-Za-z0-9_-]{1,64})~[0-9a-f]{64}(?: [(][1-9][0-9]*[)])?[.][A-Za-z0-9]+")
         val unknown = PhotoOrigin("","")
         fun parse(name: String): PhotoOrigin {
+            if (DownloadFileType.fromName(name) == null) return unknown
             val match = pattern.matchEntire(name) ?: return unknown
             return PhotoOrigin(PREFIX + match.groupValues[1],match.groupValues[2])
         }

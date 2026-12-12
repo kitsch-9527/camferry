@@ -10,7 +10,7 @@ class ImportJournalTest {
     private val source = Source("dev.camferry.plugin.gx85","redacted","card")
     private fun store() = ImportJournal(folder.root)
     private fun job(id: String, format: String, size: Long) = ImportRecord(
-        ResourceKey(source,"",id,"1",format), format,"GX85_$id.$format",id,size,id,true)
+        ResourceKey(source,"",id,"1",format), format,"GX85_$id.$format",id,size,id)
 
     @Test fun interruptedRawIsRecoverableOnlyForOriginalDevice() {
         val raw = job("1730741","RW2",19425280)

@@ -1,27 +1,27 @@
 package com.kitsch.gx85sync
 
-import android.os.Bundle
 import android.content.Intent
-import kotlinx.coroutines.channels.Channel
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
 import com.kitsch.gx85sync.ui.AppNav
 import com.kitsch.gx85sync.ui.theme.Gx85SyncTheme
+import kotlinx.coroutines.channels.Channel
 
 class MainActivity : ComponentActivity() {
-    private val galleryRequests = Channel<Unit>(Channel.CONFLATED)
+    private val taskRequests = Channel<Long>(Channel.CONFLATED)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == SHOW_GALLERY) galleryRequests.trySend(Unit)
+        if (intent.action == SHOW_TASK) taskRequests.trySend(intent.getLongExtra("batch", 0L))
     }
 
     companion object {
-        const val SHOW_GALLERY = "dev.camferry.SHOW_GALLERY"
+        const val SHOW_TASK = "dev.camferry.SHOW_TASK"
     }
 
     override fun onStart() {
@@ -36,15 +36,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null && intent.action == SHOW_GALLERY) galleryRequests.trySend(Unit)
+        if (savedInstanceState == null && intent.action == SHOW_TASK)
+            taskRequests.trySend(intent.getLongExtra("batch", 0L))
         enableEdgeToEdge()
         val container = (application as Gx85SyncApp).container
         setContent {
-            Gx85SyncTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    AppNav(container, galleryRequests)
-                }
-            }
+            AppNav(container, taskRequests)
         }
     }
 }

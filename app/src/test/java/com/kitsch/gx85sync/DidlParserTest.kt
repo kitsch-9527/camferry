@@ -22,6 +22,7 @@ class DidlParserTest {
           xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">
           <item id="1730687" parentID="0" restricted="1">
             <dc:title>173-0687</dc:title>
+            <dc:date>2025-09-08T10:00:00+08:00</dc:date>
             <upnp:class>object.item.imageItem</upnp:class>
             <res protocolInfo="http-get:*:application/octet-stream;PANASONIC.COM_PN=CAM_RAW_JPG">http://192.168.54.1:50001/DO1730687.JPG</res>
             <res protocolInfo="http-get:*:image/jpeg;PANASONIC.COM_PN=CAM_TN">http://192.168.54.1:50001/DT1730687.JPG</res>
@@ -75,9 +76,10 @@ class DidlParserTest {
         assertEquals("http://192.168.54.1:50001/DO1730687.RW2", native.rawUrl)
         assertEquals("http://192.168.54.1:50001/DT1730687.JPG", native.thumbnailUrl)
         assertEquals("http://192.168.54.1:50001/DL1730687.JPG", native.largeThumbnailUrl)
+        assertEquals(java.time.Instant.parse("2025-09-08T02:00:00Z").toEpochMilli(), native.capturedAtMillis)
         assertEquals(
             listOf(DownloadFileType.JPG, DownloadFileType.RW2),
-            native.availableTypes(DownloadFormat.JPG_AND_RW2),
+            native.availableTypes(DownloadFormat.JPG_AND_RAW),
         )
 
         val foreign = page.items.first { it.id == "1003966" }
@@ -110,9 +112,9 @@ class DidlParserTest {
         assertFalse(item.hasJpg)
         assertTrue(item.hasRaw)
         assertFalse(item.isDownloadableFor(DownloadFormat.JPG))
-        assertTrue(item.isDownloadableFor(DownloadFormat.RW2))
-        assertTrue(item.isDownloadableFor(DownloadFormat.JPG_AND_RW2))
-        assertEquals(listOf(DownloadFileType.RW2), item.availableTypes(DownloadFormat.JPG_AND_RW2))
+        assertTrue(item.isDownloadableFor(DownloadFormat.RAW))
+        assertTrue(item.isDownloadableFor(DownloadFormat.JPG_AND_RAW))
+        assertEquals(listOf(DownloadFileType.RW2), item.availableTypes(DownloadFormat.JPG_AND_RAW))
         assertEquals("http://192.168.54.1:50001/DO1730700.RW2", item.urlFor(DownloadFileType.RW2))
         assertNull(item.urlFor(DownloadFileType.JPG))
 

@@ -49,7 +49,7 @@ class DidlParser {
                     val pn = protocol?.let {
                         PROTOCOL_PN_REGEX.find(it)?.groupValues?.getOrNull(1)?.uppercase()
                     }
-                    val candidate = ResourceCandidate(url, protocol, pn)
+                    val candidate = ResourceCandidate(url, protocol, pn, res.getAttribute("size").toLongOrNull()?.takeIf { it > 0 })
                     if (fallback == null) fallback = candidate
                     when {
                         pn == "CAM_TN" -> if (thumbnail == null) thumbnail = candidate
@@ -59,11 +59,11 @@ class DidlParser {
                                 .lowercase()
                                 .endsWith(".rw2")
                             if ((pn == "CAM_RAW" || isRw2) && pn != "UNKNOWN_DATA") {
-                                if (raw == null || rank(pn) > rank(raw?.pn)) {
+                                if (raw == null || rank(pn) > rank(raw.pn)) {
                                     raw = candidate
                                 }
                             }
-                            if (original == null || rank(pn) > rank(original?.pn)) {
+                            if (original == null || rank(pn) > rank(original.pn)) {
                                 original = candidate
                             }
                         }
@@ -74,9 +74,17 @@ class DidlParser {
                     MediaItem(
                         id = id,
                         title = title,
+                        capturedAtMillis = childText(item, "date")?.let { date ->
+                            runCatching { java.time.OffsetDateTime.parse(date).toInstant().toEpochMilli() }
+                                .getOrNull() ?: parseCameraDateTime(date)
+                        },
                         protocolInfo = chosen.pn?.takeIf { it != "UNKNOWN_DATA" &&
                             chosen.url.substringBefore('?').lowercase().let { path -> path.endsWith(".jpg") || path.endsWith(".jpeg") }
                             && it !in setOf("CAM_TN","CAM_LRGTN") },
+                        fileSizes = buildMap {
+                            chosen.size?.let { put(DownloadFileType.JPG, it) }
+                            raw?.size?.let { put(DownloadFileType.RW2, it) }
+                        },
                         url = chosen.url,
                         upnpClass = upnpClass,
                         thumbnailUrl = thumbnail?.url ?: largeThumbnail?.url,
@@ -155,6 +163,7 @@ class DidlParser {
         val url: String,
         val protocolInfo: String?,
         val pn: String?,
+        val size: Long?,
     )
 
     companion object {

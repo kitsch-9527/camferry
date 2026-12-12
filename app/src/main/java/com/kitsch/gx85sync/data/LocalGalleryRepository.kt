@@ -1,5 +1,6 @@
 package com.kitsch.gx85sync.data
 
+import androidx.core.net.toUri
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -54,10 +55,12 @@ class LocalGalleryRepository(
 ) {
     private val legacy by lazy { LegacyPictures(context) }
     private val resolver = context.contentResolver
+    private val metadata = MediaStoreWriter(context)
+    private val dates = android.util.LruCache<String, Long>(2048)
     private val picturesPath = "${Environment.DIRECTORY_PICTURES}/${HostDefaults.GALLERY_ALBUM}"
     private val downloadsPath = "${Environment.DIRECTORY_DOWNLOADS}/${HostDefaults.GALLERY_ALBUM}"
 
-    suspend fun scanAllGroups(rawTreeUri: String?): List<LocalPhotoGroup> = withContext(Dispatchers.IO) {
+    suspend fun localFiles(rawTreeUri: String?): List<LocalMediaFile> = withContext(Dispatchers.IO) {
         val files = ArrayList<LocalMediaFile>()
         if (Build.VERSION.SDK_INT >= 29) {
             files += scanMediaStoreImages()
@@ -80,7 +83,18 @@ class LocalGalleryRepository(
         if (!rawTreeUri.isNullOrBlank()) {
             files += scanDocumentTree(rawTreeUri)
         }
-        groupFiles(files)
+        files
+    }
+
+    suspend fun scanAllGroups(rawTreeUri: String?): List<LocalPhotoGroup> = withContext(Dispatchers.IO) {
+        groupFiles(localFiles(rawTreeUri).map { file ->
+            if (file.dateTakenMillis != null || file.type != DownloadFileType.JPG) file
+            else {
+                val key = "${file.uri}:${file.dateModifiedMillis}:${file.sizeBytes}"
+                val date = dates.get(key) ?: (metadata.readExifDateTaken(file.uri) ?: 0L).also { dates.put(key, it) }
+                file.copy(dateTakenMillis = date.takeIf { it > 0L })
+            }
+        })
     }
 
     @androidx.annotation.RequiresApi(29)
@@ -149,7 +163,7 @@ class LocalGalleryRepository(
                 if (idCol < 0 || nameCol < 0) return@use
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameCol) ?: continue
-                    if (!name.endsWith(".rw2", ignoreCase = true)) continue
+                    val rawType = detectType(name)?.takeIf { it.isRaw } ?: continue
                     val id = cursor.getLong(idCol)
                     val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                     if (size <= 0L) continue
@@ -157,7 +171,7 @@ class LocalGalleryRepository(
                     out += LocalMediaFile(
                         uri = ContentUris.withAppendedId(collection, id),
                         displayName = name,
-                        type = DownloadFileType.RW2,
+                        type = rawType,
                         sizeBytes = size,
                         dateTakenMillis = null,
                         dateModifiedMillis = mod,
@@ -171,7 +185,7 @@ class LocalGalleryRepository(
     }
 
     private fun scanDocumentTree(treeUriString: String): List<LocalMediaFile> {
-        val treeUri = Uri.parse(treeUriString)
+        val treeUri = treeUriString.toUri()
         val hasPerm = resolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
         if (!hasPerm) return emptyList()
         val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return emptyList()
@@ -214,12 +228,7 @@ class LocalGalleryRepository(
     }
 
     companion object {
-        fun detectType(displayName: String): DownloadFileType? = when {
-            displayName.endsWith(".jpg", ignoreCase = true) ||
-                displayName.endsWith(".jpeg", ignoreCase = true) -> DownloadFileType.JPG
-            displayName.endsWith(".rw2", ignoreCase = true) -> DownloadFileType.RW2
-            else -> null
-        }
+        fun detectType(displayName: String) = DownloadFileType.fromName(displayName)
 
         fun baseKey(displayName: String): String {
             val dot = displayName.lastIndexOf('.')
@@ -235,7 +244,7 @@ class LocalGalleryRepository(
                 val existing = byKey[key]
                 byKey[key] = when (file.type) {
                     DownloadFileType.JPG -> (existing?.first ?: file) to existing?.second
-                    DownloadFileType.RW2 -> existing?.first to (existing?.second ?: file)
+                    else -> existing?.first to (existing?.second ?: file)
                 }
             }
             return byKey.entries.map { (key, pair) ->

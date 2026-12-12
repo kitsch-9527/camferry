@@ -1,6 +1,6 @@
 package com.kitsch.gx85sync
 
-import com.kitsch.gx85sync.data.Rw2PreviewExtractor
+import com.kitsch.gx85sync.data.RawPreviewExtractor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,7 +9,20 @@ import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class Rw2PreviewExtractorTest {
+class RawPreviewExtractorTest {
+
+    @Test fun readsTiffPreviewAndRejectsOversizedOffset() {
+        val jpeg = byteArrayOf(-1,-40,-1,-39)
+        val buf = ByteBuffer.allocate(42).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putShort(0x4949).putShort(42).putInt(8).putShort(2)
+        buf.putShort(0x201).putShort(4).putInt(1).putInt(38)
+        buf.putShort(0x202).putShort(4).putInt(1).putInt(jpeg.size)
+        buf.putInt(0).put(jpeg)
+        fun extract() = RawPreviewExtractor.extractEmbeddedJpeg(ByteArrayInputStream(buf.array()))
+        assertArrayEquals(jpeg, extract())
+        buf.putInt(18, Int.MAX_VALUE)
+        assertNull(extract())
+    }
 
     @Test
     fun extractEmbeddedJpeg_readsPanasonicIfd0Tag002E() {
@@ -34,7 +47,7 @@ class Rw2PreviewExtractorTest {
         buf.putInt(0) // next IFD
         buf.put(fakeJpeg)
 
-        val extracted = Rw2PreviewExtractor.extractEmbeddedJpeg(ByteArrayInputStream(buf.array()))
+        val extracted = RawPreviewExtractor.extractEmbeddedJpeg(ByteArrayInputStream(buf.array()))
         assertNotNull(extracted)
         assertArrayEquals(fakeJpeg, extracted)
     }
@@ -68,7 +81,7 @@ class Rw2PreviewExtractorTest {
         buf.putInt(0) // next IFD
         buf.put(fakeJpeg)
 
-        val result = Rw2PreviewExtractor.extractPreview(ByteArrayInputStream(buf.array()))
+        val result = RawPreviewExtractor.extractPreview(ByteArrayInputStream(buf.array()))
         assertNotNull(result)
         assertArrayEquals(fakeJpeg, result!!.jpegBytes)
         org.junit.Assert.assertEquals(6, result.exifOrientation)
@@ -77,7 +90,7 @@ class Rw2PreviewExtractorTest {
     @Test
     fun extractEmbeddedJpeg_returnsNullForNonRw2NonJpegData() {
         val garbage = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05)
-        val extracted = Rw2PreviewExtractor.extractEmbeddedJpeg(ByteArrayInputStream(garbage))
+        val extracted = RawPreviewExtractor.extractEmbeddedJpeg(ByteArrayInputStream(garbage))
         assertNull(extracted)
     }
 }

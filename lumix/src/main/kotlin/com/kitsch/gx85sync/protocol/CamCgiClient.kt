@@ -114,7 +114,7 @@ class CamCgiClient(
             .get()
             .build()
         http.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = response.body.string()
             AppLog.d("CamCgi", "${url.encodedPath} -> HTTP ${response.code}")
             if (!response.isSuccessful) {
                 throw CameraHttpException(response.code, "cam.cgi HTTP ${response.code}")

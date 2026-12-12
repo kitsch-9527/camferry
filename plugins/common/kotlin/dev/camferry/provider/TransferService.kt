@@ -1,4 +1,4 @@
-package dev.camferry.plugin.gx85
+package dev.camferry.provider
 
 import android.app.Service
 import android.content.Intent

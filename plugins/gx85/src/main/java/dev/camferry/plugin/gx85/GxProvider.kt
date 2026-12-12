@@ -1,5 +1,10 @@
 package dev.camferry.plugin.gx85
 
+import dev.camferry.network.cameraWifi
+import camferry.FailureKind
+import camferry.ProviderFailure
+import dev.camferry.provider.failureReply
+import dev.camferry.provider.reply
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
@@ -7,7 +12,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.*
 import camferry.API
@@ -36,10 +40,7 @@ class GxProvider : ContentProvider() {
     private fun wifi(ip: String): android.net.Network? {
         require(ip.split('.').let { it.size == 4 && it.all { part -> part.toIntOrNull() in 0..255 } })
         val address = InetAddress.getByName(ip)
-        return cm.allNetworks.firstOrNull { n ->
-            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
-                cm.getLinkProperties(n)?.routes?.any { it.destination.prefixLength > 0 && it.matches(address) } == true
-        }
+        return cm.cameraWifi(address)
     }
 
     override fun onCreate() = true
@@ -50,14 +51,16 @@ class GxProvider : ContentProvider() {
         return try {
             val result = runBlocking {
                 if (method == "connect") return@runBlocking connect(args)
-                check(token.isNotEmpty() && token == args.getString("session")) { "相机会话已失效，请重新连接" }
+                if (token.isEmpty() || token != args.getString("session"))
+                    throw ProviderFailure(FailureKind.SESSION_EXPIRED, "相机会话已失效，请重新连接")
                 when (method) {
                     "list" -> list(args)
                     "original" -> {
                         val id = requireNotNull(args.getString("id"))
                         if (id !in items) engine.browseAll().items.forEach { items[it.id] = it }
-                        val item = requireNotNull(items[id]) { "相机文件已移除" }
-                        require(item.generation == args.getString("generation"))
+                        val item = items[id]
+                        if (item == null || item.generation != args.getString("generation"))
+                            throw ProviderFailure(FailureKind.MISSING, "相机文件已移除或已变化")
                         val type = DownloadFileType.valueOf(requireNotNull(args.getString("variant")))
                         val url = requireNotNull(item.urlFor(type))
                         require(Uri.parse(url).host == engine.camera.value?.host)
@@ -72,9 +75,14 @@ class GxProvider : ContentProvider() {
                     else -> error("不支持的操作")
                 }
             }
-            Bundle().apply { putString("result", result.toString()) }
+            result.reply()
         } catch (e: Exception) {
-            Bundle().apply { putString("error", e.message ?: "相机请求失败") }
+            val kind = when (e) {
+                is NoCameraNetworkException, is CameraNotFoundException -> FailureKind.OFFLINE
+                is NotLumixException -> FailureKind.INVALID_RESPONSE
+                else -> FailureKind.classify(e)
+            }
+            e.failureReply(e.message ?: "相机请求失败", kind)
         }
     }
 
@@ -95,8 +103,14 @@ class GxProvider : ContentProvider() {
         check(cm.bindProcessToNetwork(network))
         try {
             val camera = engine.connect(ip)
-            if (args.getBoolean("official",true)) {
-                val uuid = args.getString("uuid") ?: UUID.randomUUID().toString()
+            if (args.getBoolean("switch.officialSession", true)) {
+                val prefs = requireNotNull(context).getSharedPreferences("session", 0)
+                val uuid = prefs.getString("clientId", null) ?: run {
+                    val suffix = UUID.randomUUID().toString().substringAfterLast('-').uppercase()
+                    "4D454930-0100-1000-8001-$suffix".also {
+                        prefs.edit().putString("clientId", it).apply()
+                    }
+                }
                 val ready = engine.startOfficialSession(camera,uuid,Build.MODEL)
                 check(ready || engine.session.value.phase == SessionPhase.SKIPPED) { engine.session.value.message }
             }
@@ -105,8 +119,8 @@ class GxProvider : ContentProvider() {
             return JSONObject().put("session",token).put("device",device).put("storage","card")
                 .put("name",camera.friendlyName).put("model",camera.displayName)
                 .put("firmware",camera.firmware).put("category",camera.camCategory)
-                .put("networkTransfer",true)
-                .put("official",engine.session.value.phase == SessionPhase.READY)
+                .put("identityScope","DEVICE_ONLY")
+                .put("capabilities", JSONArray(listOf("DIRECT_HTTP","BOUND_TRANSFER","DIRECTORY_STATE")))
         } catch (e: Exception) {
             closeCamera()
             throw e
@@ -115,21 +129,22 @@ class GxProvider : ContentProvider() {
 
     private suspend fun list(args: Bundle): JSONObject {
         val limit = args.getInt("limit")
-        require(limit in 1..100 && args.getString("folder").isNullOrEmpty())
+        require(limit in 1..camferry.MAX_PAGE_SIZE && args.getString("folder").isNullOrEmpty())
         val page = args.getString("cursor")?.toInt() ?: 1
-        val result = engine.browseLatestPage(page,limit,args.getInt("total",-1).takeIf { it >= 0 })
+        val result = engine.browseLatestPage(page, limit.coerceAtMost(100), args.getInt("total",-1).takeIf { it >= 0 })
         val media = JSONArray()
         for (item in result.items) {
             items[item.id] = item
             val assets = JSONArray()
-            fun asset(variant: String, role: String, format: String) {
+            fun asset(variant: String, role: String, format: String, size: Long? = null) {
                 assets.put(JSONObject().put("id",item.id).put("generation",item.generation)
-                    .put("variant",variant).put("role",role).put("format",format))
+                    .put("previewRank", if (variant == "large") 1 else 0)
+                    .put("variant",variant).put("role",role).put("format",format).put("size",size))
             }
-            item.availableTypes(DownloadFormat.JPG_AND_RW2).forEach { asset(it.extension,"ORIGINAL",it.extension) }
+            item.availableTypes(DownloadFormat.JPG_AND_RAW).forEach { asset(it.extension,"ORIGINAL",it.extension,item.fileSizes[it]) }
             if (item.thumbnailUrl != null) asset("thumb","PREVIEW","JPG")
             if (item.largeThumbnailUrl != null) asset("large","PREVIEW","JPG")
-            media.put(JSONObject().put("title",item.title).put("id",item.id)
+            media.put(JSONObject().put("title",item.title).put("capturedAt",item.capturedAtMillis).put("id",item.id)
                 .put("generation",item.generation).put("kind","PHOTO").put("assets",assets))
         }
         return JSONObject().put("folders",JSONArray()).put("items",media).put("total",result.totalMatches)
@@ -180,7 +195,7 @@ class GxProvider : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri) = if (uri.getQueryParameter("variant") == "RW2") "image/x-panasonic-rw2" else "image/jpeg"
+    override fun getType(uri: Uri) = DownloadFileType.fromExtension(uri.getQueryParameter("variant").orEmpty())?.mimeType ?: DownloadFileType.JPG.mimeType
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0

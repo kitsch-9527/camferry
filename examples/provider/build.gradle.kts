@@ -1,10 +1,10 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 android {
     namespace = "dev.camferry.plugin.demo"
-    compileSdk = 36
+    compileSdk = 37
+    sourceSets["main"].res.directories.add(rootProject.file("plugins/common/res").absolutePath)
     defaultConfig {
         applicationId = "dev.camferry.plugin.demo"
         manifestPlaceholders["host"] = if (providers.gradleProperty("testChannel").isPresent)

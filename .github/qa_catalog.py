@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from zipfile import ZipFile
 
 tag = os.environ["TAG"]
 directory = Path("release")
@@ -30,6 +31,10 @@ def artifact(name, version):
         "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
     }
 
+
+with ZipFile(directory / "host-10.apk") as host:
+    for plugin in ("gx85", "sony", "ezshare"):
+        assert host.read(f"assets/plugins/{plugin}.apk") == (directory / f"{plugin}-2.apk").read_bytes(), plugin
 
 artifact("host", 9)
 for version in (9, 10):

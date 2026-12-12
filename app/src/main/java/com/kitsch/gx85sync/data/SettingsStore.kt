@@ -11,29 +11,24 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.kitsch.gx85sync.protocol.DownloadFileType
 import com.kitsch.gx85sync.protocol.DownloadFormat
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
 
 private val Context.cameraDataStore by preferencesDataStore(name = "camferry_v1")
 
-class SettingsStore(context: Context) {
+class SettingsStore(context: Context, private val defaultPlugin: () -> String = { "" }) {
     private val appContext = context.applicationContext
 
-    private val gx = ConnectionProfile.gx85
     private object Keys {
         val DOWNLOADED_IDS = stringSetPreferencesKey("downloaded_ids")
         val DOWNLOADED_RAW_IDS = stringSetPreferencesKey("downloaded_raw_ids")
     }
 
     private fun addressKey(profile: ConnectionProfile) = stringPreferencesKey(profile.namespace + "address")
-    private val formatKey = stringPreferencesKey(gx.namespace + "download_format")
-    private val uuidKey = stringPreferencesKey(gx.namespace + "acc_ctrl_uuid")
-    private val officialKey = booleanPreferencesKey(gx.namespace + "use_acc_ctrl")
-    private val gridKey = booleanPreferencesKey(gx.namespace + "album_grid_mode")
-    private val treeKey = stringPreferencesKey(gx.namespace + "raw_tree_uri")
+    private val formatKey = stringPreferencesKey("download_format")
+    private val gridKey = booleanPreferencesKey("album_grid_mode")
+    private val treeKey = stringPreferencesKey("raw_tree_uri")
 
     fun address(profile: ConnectionProfile): Flow<String> = appContext.cameraDataStore.data.map { prefs ->
         val value = prefs[addressKey(profile)]
@@ -48,7 +43,7 @@ class SettingsStore(context: Context) {
     }
 
     private val selectedKey = stringPreferencesKey("active_plugin")
-    val selectedPlugin = appContext.cameraDataStore.data.map { it[selectedKey] ?: gx.plugin }.distinctUntilChanged()
+    val selectedPlugin = appContext.cameraDataStore.data.map { it[selectedKey] ?: defaultPlugin() }.distinctUntilChanged()
     suspend fun selectPlugin(id: String) {
         appContext.cameraDataStore.edit { it[selectedKey] = id }
     }
@@ -58,7 +53,16 @@ class SettingsStore(context: Context) {
         appContext.cameraDataStore.edit { it[galleryGridKey] = grid }
     }
 
-    val cameraIp = address(gx)
+    private fun optionKey(profile: ConnectionProfile, key: String) =
+        booleanPreferencesKey(profile.namespace + "switch/$key")
+
+    fun option(profile: ConnectionProfile, key: String) = appContext.cameraDataStore.data.map {
+        it[optionKey(profile, key)] ?: profile.switches.single { control -> control.key == key }.default
+    }.distinctUntilChanged()
+
+    suspend fun setOption(profile: ConnectionProfile, value: Boolean, key: String) {
+        appContext.cameraDataStore.edit { it[optionKey(profile, key)] = value }
+    }
 
     val downloadedIds: Flow<Set<String>> = appContext.cameraDataStore.data.map { prefs ->
         prefs[Keys.DOWNLOADED_IDS] ?: emptySet()
@@ -76,20 +80,12 @@ class SettingsStore(context: Context) {
         prefs[treeKey]?.takeIf { it.isNotBlank() }
     }
 
-    val useAccCtrl: Flow<Boolean> = appContext.cameraDataStore.data.map { prefs ->
-        prefs[officialKey] ?: true
-    }
-
     val albumGridMode: Flow<Boolean> = appContext.cameraDataStore.data.map { prefs ->
         prefs[gridKey] ?: true
     }
 
     suspend fun setAlbumGridMode(isGrid: Boolean) {
         appContext.cameraDataStore.edit { it[gridKey] = isGrid }
-    }
-
-    suspend fun setUseAccCtrl(enabled: Boolean) {
-        appContext.cameraDataStore.edit { it[officialKey] = enabled }
     }
 
     suspend fun setDownloadFormat(format: DownloadFormat) {
@@ -111,25 +107,10 @@ class SettingsStore(context: Context) {
         }
     }
 
-    suspend fun getOrCreateAccCtrlUuid(): String {
-        val prefs = appContext.cameraDataStore.data.first()
-        val existing = prefs[uuidKey]
-        if (!existing.isNullOrBlank()) return existing
-        val bytes = ByteArray(6).also { SecureRandom().nextBytes(it) }
-        val seed = bytes.joinToString("") { byte ->
-            (byte.toInt() and 0xFF).toString(16).padStart(2, '0').uppercase()
-        }
-        val uuid = "4D454930-0100-1000-8001-$seed"
-        appContext.cameraDataStore.edit { it[uuidKey] = uuid }
-        return uuid
-    }
-
-    suspend fun setCameraIp(ip: String) = setAddress(gx, ip)
-
     suspend fun markDownloaded(id: String, type: DownloadFileType = DownloadFileType.JPG) {
         val key = when (type) {
             DownloadFileType.JPG -> Keys.DOWNLOADED_IDS
-            DownloadFileType.RW2 -> Keys.DOWNLOADED_RAW_IDS
+            else -> Keys.DOWNLOADED_RAW_IDS
         }
         appContext.cameraDataStore.edit { prefs ->
             prefs[key] = (prefs[key] ?: emptySet()) + id

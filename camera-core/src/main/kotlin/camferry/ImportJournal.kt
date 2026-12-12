@@ -6,7 +6,7 @@ import java.nio.file.StandardCopyOption.*
 
 data class ImportRecord(
     val resource: ResourceKey, val format: String, val name: String, val label: String,
-    val size: Long?, val itemId: String, val camera: Boolean,
+    val size: Long?, val itemId: String,
     val pending: String = "", val tree: Boolean = false, val written: Long = -1
 )
 
@@ -22,13 +22,12 @@ class ImportJournal(private val dir: File) {
         FileOutputStream(tmp).use { stream ->
             val out = DataOutputStream(stream)
             out.writeInt(magic)
-            out.writeInt(2)
+            out.writeInt(3)
             with(job.resource) {
                 listOf(source.adapter, source.device, source.storage, folder, objectId, generation,
                     variant, job.format, job.name, job.label, job.itemId, job.pending).forEach(out::writeUTF)
             }
             out.writeLong(job.size ?: -1)
-            out.writeBoolean(job.camera)
             out.writeBoolean(job.tree)
             out.writeLong(job.written)
             out.writeUTF(job.resource.digest())
@@ -43,7 +42,6 @@ class ImportJournal(private val dir: File) {
 
     fun records(source: Source): List<ImportRecord> = matching { it == source }
 
-    // Only discard explicitly session-scoped jobs from a previous connection to this adapter.
     fun expiredSessions(current: Source): List<ImportRecord> = matching {
         it.adapter == current.adapter && it != current && it.storage.matches(Regex("session:[0-9a-f]{64}"))
     }
@@ -54,7 +52,7 @@ class ImportJournal(private val dir: File) {
                 DataInputStream(f.inputStream().buffered()).use { input ->
                     require(input.readInt() == magic)
                     val version = input.readInt()
-                    require(version in 1..2)
+                    require(version == 3)
                     val s = Source(input.readUTF(), input.readUTF(), input.readUTF())
                     if (!accept(s)) return@use null
                     val key = ResourceKey(s, input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF())
@@ -65,8 +63,8 @@ class ImportJournal(private val dir: File) {
                     val id = input.readUTF()
                     val pending = input.readUTF()
                     val record = ImportRecord(key, format, name, label, input.readLong().takeIf { it >= 0 },
-                        id, input.readBoolean(), pending, input.readBoolean(), input.readLong())
-                    if (version == 2) require(input.readUTF() == key.digest())
+                        id, pending, input.readBoolean(), input.readLong())
+                    require(input.readUTF() == key.digest())
                     record
                 }
             } catch (_: IOException) { null }

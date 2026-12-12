@@ -18,7 +18,7 @@
 | Asset | key、role、deliveredFormat、sourceFormat、size | size 为非负字节数或未知。源格式可省略 |
 | Transfer | stream、start、total、capturedAt | 读取方负责关闭，长度与时间可未知 |
 
-Kind 允许 PHOTO、VIDEO、FILE、UNKNOWN。Media.originals 只返回 ORIGINAL。通用界面通过 Media.importable 筛选可导入的照片，支持单项和整页。PREVIEW 永远排除。ORIGINAL 支持 JPG、RW2，明确转换的 CONVERTED 和来源未核实的 DELIVERED 仅接受 JPG。Sony 的 JPEG_LRG 不能证明相机拍摄时保存的格式，也不能证明一定发生了转换，使用 DELIVERED。
+Kind 允许 PHOTO、VIDEO、FILE、UNKNOWN。Media.originals 只返回 ORIGINAL。通用界面通过 Media.importable 筛选可导入的照片，支持单项和整页。PREVIEW 永远排除。ORIGINAL 支持 JPG、RW2 和 ARW，明确转换的 CONVERTED 和来源未核实的 DELIVERED 仅接受 JPG。Sony 的 JPEG_LRG 不能证明相机拍摄时保存的格式，也不能证明一定发生了转换，使用 DELIVERED。
 
 ## 身份与去重
 
@@ -35,15 +35,15 @@ mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG�
 
 | IdentityScope | 恢复与去重策略 |
 | --- | --- |
-| STABLE | 可在相同来源上重连恢复，保留通用旧插件行为 |
-| DEVICE_ONLY | GX85 保持按设备恢复，无法保证准确识别换卡 |
+| STABLE | 设备与介质都可识别时，在相同来源上重连恢复 |
+| DEVICE_ONLY | 保留机身标识，按会话隔离存储、预览和任务。GX85 重连后重新选片，已有照片仍可离线查看 |
 | SESSION | Sony 和 ezShare 把会话摘要写入 storage，不落盘明文令牌。同一会话内去重，断开后需要重新选片，不标记永久已下载。重连时回收同插件已失效会话的临时输出和记录 |
 
 ## 首发设置与相册来源
 
-[ConnectionProfile](../camera-core/src/main/kotlin/camferry/ConnectionProfile.kt) 使用插件包名与稳定机型 ID 组成命名空间，和插件版本号、显示名分离。设置存入 camferry_v1，GX85 的授权 UUID、官方模式、格式、相机视图和 RAW 目录均在 GX85 命名空间。离线相册的网格偏好独立保存。插件升级保留用户覆盖值，恢复默认会删除覆盖值。切换来源或卸载插件不删除用户照片。
+[ConnectionProfile](../camera-core/src/main/kotlin/camferry/ConnectionProfile.kt) 使用插件包名与稳定机型 ID 组成命名空间，和插件版本号、显示名分离。设置存入 camferry_v1，地址和连接选项按机型保存。格式、相机视图和 RAW 目录为全局设置。授权凭据由插件自行保存。离线相册的网格偏好独立保存。插件升级保留用户覆盖值，恢复默认会删除覆盖值。切换来源或卸载插件不删除用户照片。
 
-文件名约定为 `CF1~插件后缀~机型ID~摘要.扩展名`。GX85 采用 mediaId，通用插件采用资源摘要。相册根据文件名重建机型来源，设备 IP、卡序号和会话令牌均不写入文件名。外部改名可能丢失来源，未识别文件显示为来源未知。机型筛选无法区分同型号的多台机身。
+文件名约定为 `CF1~插件后缀~机型ID~摘要.扩展名`。所有插件按媒体摘要配对原件，任务日志按完整资源摘要区分变体。相册根据文件名重建机型来源，设备 IP、卡序号和会话令牌均不写入文件名。外部改名可能丢失来源，未识别文件显示为来源未知。机型筛选无法区分同型号的多台机身。
 
 相册按来源和文件基名配对，JPG 和 RW2 同组显示一个缩略图，预览可切换格式。顶部同时显示组数和文件数，默认所有机型连续滚动。媒体发布与队列完成触发刷新，预览使用打开时的快照，避免同步过程中跳图。
 
@@ -55,11 +55,10 @@ mediaId 将 variant 替换为固定的 media 后计算摘要，使同一代 JPG�
 | --- | --- |
 | resource、format、name、label、itemId | 重建资源请求、目标文件名、展示和队列标识 |
 | size | 预期字节数，未知时磁盘值为 -1 |
-| camera | 兼容旧记录。true 触发 GX85 网络预检。所有任务均经绑定的 Session 读取 |
 | pending、tree | 已登记的临时输出 URI 和文档树标志，供回收检查 |
 | written | 默认 -1，文档树写完后记录字节数，供恢复判断。下载中不按块更新 |
 
-首发记录以 CFJB 和整数版本号开头，正文为键的七个字符串、format、name、label、itemId、pending（均用 writeUTF），随后为 size(Long)、camera(Boolean)、tree(Boolean)、written(Long)。版本 1 到此结束。版本 2 追加资源摘要用于核对身份。候选版能读两种格式，遇到不支持的版本时跳过记录。未来变更需要保留旧读取器和跨版本恢复样例，不能直接按数据类声明顺序重排。
+任务记录使用 CFJB 和版本号 3。正文为资源键的七个字符串、format、name、label、itemId、pending，随后为 size(Long)、tree(Boolean)、written(Long) 和资源摘要。只恢复当前版本且资源摘要匹配的记录。
 
 | 阶段 | [DownloadRepository](../app/src/main/java/com/kitsch/gx85sync/data/DownloadRepository.kt) 的行为 | 中断后的边界 |
 | --- | --- | --- |

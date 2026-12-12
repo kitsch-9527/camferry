@@ -1,6 +1,8 @@
 # 影渡 · CamFerry
 
-Android 8.0 起可用的 Wi-Fi 照片导入工具。1.0.0 候选版已在 Panasonic GX85、Sony α7S 一代和 ez Share 实体卡上完成导入与离线查看测试。[实机验收记录](docs/release-device-check.md) · [官网插件使用说明](https://kitsch-9527.github.io/camferry/#plugins)
+[官方网站](https://kitsch-9527.github.io/camferry/) · [下载 Android 1.0.0](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.0)
+
+Android 8.0 起可用的 Wi-Fi 照片导入工具。1.0.0 已在 Panasonic GX85、Sony α7S 一代和 ez Share 实体卡上完成导入与离线查看测试。[实机验收记录](docs/release-device-check.md) · [官网插件使用说明](https://kitsch-9527.github.io/camferry/#plugins)
 
 ## 应用截图
 
@@ -16,6 +18,8 @@ OPPO Find N2 上的影渡 1.0.0 候选版。点击截图可查看原图。
 
 - [项目手册](docs/project-guide.md)覆盖设备选择、安装、同步、相册、权限和常见问题。
 - [系统架构](docs/camferry-architecture.md)说明模块依赖、会话、数据流、离线相册与发布边界。
+- [基座 API 1 调用手册](docs/plugin-api-v1.md)覆盖构建 11 的通用接口、可选直传能力和 ez Share 卡协议。
+- [插件实现规范](docs/plugin-implementation.md)说明接入、身份、缓存、原件传输、发布和回归验收。
 - [插件开发](docs/host.md)与[数据模型](docs/data-model.md)提供接口样例和持久化契约。
 
 ## 使用
@@ -26,9 +30,16 @@ OPPO Find N2 上的影渡 1.0.0 候选版。点击截图可查看原图。
 
 ## 开发
 
-使用 JDK 17、Android SDK 36 和 Gradle Wrapper。在项目根运行：
+[自动签名和发布](docs/release-automation.md)说明 GitHub Actions、候选包、正式更新及签名存储。
+
+应用更新和插件目录共用编译时固定的 GitHub 仓库，设置页只读。默认使用 `kitsch-9527/camferry`。在 GitHub Actions 仓库变量中设置 `UPDATE_REPOSITORY`（格式为 `owner/repo`）可覆盖后续构建。本地可用 `./gradlew :app:assembleDebug -PupdateRepository=owner/repo`，命令行参数优先。更改来源不会迁移目录或发布文件，目标仓库需提供相应的目录和安装包。
+
+使用 JDK 17、Android SDK 37 和 Gradle Wrapper。在项目根运行：
 
 ```sh
+# 自动构建并内置当前源码的 GX85、Sony α7S 和 ezShare 插件，不包含演示插件
+python3 scripts/release.py build 1.0.0
+
 ./gradlew :camera-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :demo-provider:assembleDebug :gx85-provider:assembleDebug :transfer-provider:assembleDebug
 ```
 

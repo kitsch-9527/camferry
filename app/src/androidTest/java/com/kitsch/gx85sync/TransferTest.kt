@@ -6,6 +6,7 @@ import camferry.*
 import com.kitsch.gx85sync.data.DownloadStatus
 import com.kitsch.gx85sync.platform.ProviderAdapter
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import okhttp3.mockwebserver.*
 import okio.Buffer
 import org.junit.Assert.*
@@ -27,13 +28,25 @@ class TransferTest {
     private fun server() = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"),0) }
     private fun MockWebServer.reply(xml: String) = enqueue(MockResponse().setBody(xml))
 
+    private suspend fun checkContract(session: Session, asset: Asset) {
+        assertTrue(session.sessionId.isNotBlank())
+        assertEquals(session.source, asset.key.source)
+        assertNotNull(asset.importType())
+        for (limit in listOf(0, MAX_PAGE_SIZE + 1)) {
+            assertTrue(runCatching { session.list("", null, limit) }.isFailure)
+        }
+        val stale = Cursor("expired", "", "1")
+        assertTrue(runCatching { session.list("", stale, 1) }.isFailure)
+        assertTrue(runCatching { session.open(asset.key.copy(source = session.source.copy(device="other")), 0) }.isFailure)
+        assertTrue(runCatching { session.open(asset.key, 1) }.isFailure)
+    }
+
     private suspend fun verify(session: Session, asset: Asset) {
         val queue = host.downloadRepository
         assertEquals(IdentityScope.SESSION, session.identityScope)
         queue.recover(session)
         assertTrue(runCatching { session.open(asset.key.copy(generation = "wrong"),0) }.isFailure)
-        assertTrue(runCatching { session.open(asset.key.copy(source = session.source.copy(device="other")),0) }.isFailure)
-        assertTrue(runCatching { session.open(asset.key,1) }.isFailure)
+        checkContract(session, asset)
         val key = queue.enqueue(session,asset)
         withTimeout(20000) { while (queue.busy) delay(100) }
         val state = requireNotNull(queue.states.value[key])
@@ -45,6 +58,133 @@ class TransferTest {
         assertFalse(queue.busy)
         session.close()
         assertTrue(runCatching { session.list("",null,1) }.isFailure)
+    }
+
+    @Test fun bundledProfilesComeFromPluginManifests() {
+        val bundled = host.components.bundled.toMap()
+        assertFalse(host.components.profile(PREFIX + "ezshare").experimental)
+        assertFalse(host.components.profile(PREFIX + "sony").experimental)
+        assertTrue(bundled.keys.containsAll(listOf("ezshare", "gx85", "sony")))
+        for ((name, label) in bundled) {
+            val profile = host.components.profile(PREFIX + name)
+            assertEquals(profile.label + if (profile.experimental) "（实验）" else "", label)
+        }
+    }
+
+    @Test fun applicationOwnsOneSessionManager() {
+        val other = instrumentation.targetContext.applicationContext as Gx85SyncApp
+        assertSame(host, other.container)
+        assertSame(host.sessions, other.container.sessions)
+        assertSame(host.downloadRepository, other.container.downloadRepository)
+        assertSame(host.photoCache, other.container.photoCache)
+    }
+
+    @Test fun sonyPushBatch() = runBlocking {
+        server().use { web ->
+            web.reply("""<root><device><modelName>ILCE-7S</modelName>
+                <service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>
+                <controlURL>/cds</controlURL></service>
+                <service><serviceType>urn:schemas-sony-com:service:XPushList:1</serviceType>
+                <controlURL>/push</controlURL></service></device></root>""")
+            val session = provider("sony").connect("127.0.0.1:${web.port}/desc")
+            session.use {
+                assertTrue(Capability.IMPORT_EVENTS in session.capabilities)
+                web.reply("""<BrowseResponse><Result><![CDATA[<DIDL-Lite><item id="42">
+                    <title>DSC0042.ARW</title>
+                    <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN">/tn</res>
+                    <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG" size="${photo.size}">/jpg</res>
+                    <res protocolInfo="http-get:*:image/x-sony-arw:*" size="16000">/raw</res>
+                    </item><item id="43"><title>DSC0043.JPG</title>
+                    <res protocolInfo="http-get:*:image/jpeg:*" size="${photo.size}">/original</res>
+                    </item></DIDL-Lite>]]></Result><NumberReturned>2</NumberReturned>
+                    <TotalMatches>2</TotalMatches></BrowseResponse>""")
+                val media = session.list("", null, 30).media
+                val selected = media.flatMap { it.importable() }
+                assertEquals(listOf("JPG", "JPG"), selected.map { it.deliveredFormat })
+                assertEquals(listOf(Role.ORIGINAL, Role.CONVERTED), selected.map { it.role })
+                assertEquals(1, media.last().previews().size)
+                fun ack(action: String) = web.reply("<X_${action}Response/>")
+                ack("TransferStart")
+                ack("GetPushRoot")
+                repeat(2) {
+                    web.enqueue(MockResponse().setBody(Buffer().write(photo)))
+                    ack("TransferProgress")
+                }
+                ack("TransferEnd")
+                val queue = host.downloadRepository
+                val keys = queue.enqueueAssets(session, selected)
+                withTimeout(20000) { while (queue.busy) delay(100) }
+                assertEquals(2, keys.size)
+                keys.forEach { key ->
+                    val state = requireNotNull(queue.states.value[key])
+                    assertEquals(state.error, DownloadStatus.SAVED, state.status)
+                    val saved = app.contentResolver.openInputStream(requireNotNull(state.uri))!!.use { it.readBytes() }
+                    assertArrayEquals(hash(photo), hash(saved))
+                }
+                assertEquals("/desc", web.takeRequest().path)
+                assertTrue(web.takeRequest().body.readUtf8().contains("<ObjectID>PushRoot</ObjectID>"))
+                fun event(action: String): String {
+                    val request = requireNotNull(web.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS))
+                    assertEquals("/push", request.path)
+                    assertTrue(request.getHeader("SOAPACTION").orEmpty().contains("#X_$action"))
+                    return request.body.readUtf8()
+                }
+                event("TransferStart")
+                event("GetPushRoot")
+                listOf("/original", "/jpg").forEachIndexed { index, path ->
+                    assertEquals(path, web.takeRequest().path)
+                    val body = event("TransferProgress")
+                    assertTrue(body.contains("<NumTotal>2</NumTotal><NumTransferd>${index + 1}</NumTransferd>"))
+                }
+                assertTrue(event("TransferEnd").contains("<ErrCode>0</ErrCode>"))
+                for ((outcome, code) in listOf(ImportEvent.FAILED to 1, ImportEvent.CANCELLED to 2)) {
+                    ack("TransferStart")
+                    ack("GetPushRoot")
+                    ack("TransferEnd")
+                    session.notifyImport(ImportEvent.START, 2, 0)
+                    session.notifyImport(outcome, 2, 0)
+                    event("TransferStart")
+                    event("GetPushRoot")
+                    assertTrue(event("TransferEnd").contains("<ErrCode>$code</ErrCode>"))
+                }
+            }
+        }
+    }
+
+    @Test fun sonyNewestFirstAcrossAlbums() = runBlocking {
+        server().use { web ->
+            web.reply("""<root><device><modelName>ILCE-7S</modelName>
+                <service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>
+                <controlURL>/cds</controlURL></service></device></root>""")
+            fun reply(data: String, count: Int) = web.reply("""<BrowseResponse>
+                <Result><![CDATA[<DIDL-Lite>$data</DIDL-Lite>]]></Result>
+                <NumberReturned>$count</NumberReturned><TotalMatches>$count</TotalMatches></BrowseResponse>""")
+            provider("sony").connect("127.0.0.1:${web.port}/desc").use { session ->
+                reply("""<container id="older"/><container id="newer"/>""", 2)
+                reply("""<item id="1"><title>A.ARW</title>
+                    <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_CI=1">/a.ARW</res></item>
+                    <item id="2"><title>B.JPG</title>
+                    <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG">/small</res>
+                    <res protocolInfo="http-get:*:image/jpeg:*">/original</res></item>""", 2)
+                val first = session.list("", null, 2)
+                assertTrue(first.folders.isEmpty())
+                assertEquals(listOf("B.JPG", "A.ARW"), first.media.map { it.title })
+                assertEquals(Role.ORIGINAL, first.media.first().importable().single().role)
+                val converted = first.media.last().importable().single()
+                assertEquals(Role.CONVERTED, converted.role)
+                assertEquals("ARW", converted.sourceFormat)
+                assertEquals("JPG", converted.deliveredFormat)
+                reply("""<item id="1"><title>C.JPG</title><res protocolInfo="http-get:*:image/jpeg:*">/c</res></item>""", 1)
+                val last = session.list("", first.next, 2)
+                assertEquals(3, last.total)
+                assertNull(last.next)
+                assertNotEquals(converted.key.objectId, last.media.single().assets.first().key.objectId)
+                web.takeRequest()
+                web.takeRequest()
+                assertTrue(web.takeRequest().body.readUtf8().contains("<ObjectID>newer</ObjectID>"))
+                assertTrue(web.takeRequest().body.readUtf8().contains("<ObjectID>older</ObjectID>"))
+            }
+        }
     }
 
     @Test fun sonyBrowseAndSave() = runBlocking {
@@ -59,7 +199,8 @@ class TransferTest {
             fun result(data: String,total: Int) = """<BrowseResponse><Result><![CDATA[<DIDL-Lite>$data</DIDL-Lite>]]></Result>
                 <NumberReturned>1</NumberReturned><TotalMatches>$total</TotalMatches></BrowseResponse>"""
             web.reply(result("""<container id="A&amp;B"><title>相册</title></container>""",1))
-            val folder = session.list("",null,1).folders.single().id
+            val folder = ""
+            web.reply(result("""<item id="8"><title>THUMB</title></item>""",2))
             web.reply(result("""<item id="7"><title>DSC.JPG</title>
                 <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN">/thumb</res>
                 <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG" size="${photo.size}">/jpg</res></item>""",2))
@@ -68,7 +209,7 @@ class TransferTest {
             assertTrue(media.originals(setOf("JPG")).isEmpty())
             val asset = media.importable().single()
             assertEquals(Role.DELIVERED,asset.role)
-            assertTrue(runCatching { session.list("",page.next,1) }.isFailure)
+            assertTrue(runCatching { session.list("A&B",page.next,1) }.isFailure)
             web.reply(result("""<item id="8"><title>THUMB</title><res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN">/tn</res></item>""",2))
             assertTrue(session.list(folder,page.next,1).media.single().importable().isEmpty())
             web.enqueue(MockResponse().setBody(Buffer().write(photo)))
@@ -77,6 +218,7 @@ class TransferTest {
             assertTrue(web.takeRequest().body.readUtf8().contains("BrowseDirectChildren"))
             assertTrue(web.takeRequest().body.readUtf8().contains("A&amp;B"))
             assertTrue(web.takeRequest().body.readUtf8().contains("<StartingIndex>1"))
+            assertTrue(web.takeRequest().body.readUtf8().contains("<StartingIndex>0"))
             assertEquals("/jpg",web.takeRequest().path)
             web.reply(desc)
             adapter.connect(address).use { assertNotEquals(session.source,it.source) }
@@ -90,7 +232,7 @@ class TransferTest {
                 web.reply("<r><dataversion>1</dataversion></r>")
             } else web.reply("<r><mac>test-card</mac></r>")
             val session = provider("ezshare").connect("127.0.0.1:${web.port}")
-            web.reply("""<r><folder type="0"><name>卡 A</name><path>A:/a +#</path></folder></r>""")
+            web.reply("""<r><folder type="0"><mtime>1700000000000</mtime><name>卡 A</name><path>A:/a +#</path></folder></r>""")
             val folder = session.list("",null,30).folders.single()
             web.reply("""<r><photo type="0"><name>IMG.JPG</name><createTime>42</createTime>
                 <imgURL>/file?a=1&amp;b=2</imgURL></photo><file type="9"><name>clip.mp4</name></file></r>""")
@@ -116,14 +258,29 @@ class TransferTest {
 
     @Test fun gx85RecordedPages() = runBlocking {
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-        val network = cm.allNetworks.first { cm.getNetworkCapabilities(it)?.hasTransport(
-            android.net.NetworkCapabilities.TRANSPORT_WIFI) == true }
-        val ip = requireNotNull(cm.getLinkProperties(network)).linkAddresses.first {
-            it.address is java.net.Inet4Address }.address
+        // A cold emulator may finish booting before wlan0 acquires an IPv4 address.
+        val ready = CompletableDeferred<java.net.InetAddress>()
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: android.net.Network, link: android.net.LinkProperties) {
+                link.linkAddresses.firstOrNull { it.address is java.net.Inet4Address }
+                    ?.let { ready.complete(it.address) }
+            }
+        }
+        cm.registerNetworkCallback(android.net.NetworkRequest.Builder()
+            .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build(), callback)
+        val ip = try {
+            withTimeout(45000) { ready.await() }
+        } finally {
+            cm.unregisterNetworkCallback(callback)
+        }
         val address = requireNotNull(ip.hostAddress)
         fun fixture(name: String) = instrumentation.context.assets.open("gx85/$name.xml")
             .bufferedReader().use { it.readText() }.replace("192.168.54.1:60606","$address:60606").replace("192.168.54.1:50001","$address:60606")
-        val bridge = host.cameraRepository
+        val profile = host.components.profile(PREFIX + "gx85")
+        val settings = host.settingsStore
+        val oldId = settings.selectedPlugin.first()
+        val oldAddress = settings.address(profile).first()
+        val oldOption = settings.option(profile, "officialSession").first()
         MockWebServer().use { web ->
             web.start(ip,60606)
             web.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
@@ -134,28 +291,35 @@ class TransferTest {
                     else -> MockResponse().setResponseCode(404)
                 }
             }
-            assertTrue(host.networkMonitor.refresh(address).connected)
-            bridge.connect(address,false)
             try {
-                val session = requireNotNull(bridge.active)
-                assertEquals(IdentityScope.DEVICE_ONLY,session.identityScope)
-                val page = bridge.browseLatestPage(1,10,158)
-                val row = page.items.first { it.hasJpg }
-                val asset = session.list("",null,10).media.flatMap { it.importable() }
-                    .first { it.key.objectId == row.remoteId && it.deliveredFormat == "JPG" }
-                assertEquals(row.id,asset.key.mediaId())
+                settings.selectPlugin(profile.plugin)
+                settings.setAddress(profile, address)
+                settings.setOption(profile, false, "officialSession")
+                val session = host.connect(profile.plugin)
+                assertSame(session, host.sessions.active.value)
+                assertEquals(IdentityScope.DEVICE_ONLY, session.identityScope)
+                assertTrue(Capability.DIRECT_HTTP in session.capabilities)
+                val page = session.list("", null, MAX_PAGE_SIZE)
+                assertEquals(page.total, session.collectionState("")?.total)
+                assertNotNull(page.next)
+                val asset = page.media.flatMap { it.importable() }.first { it.deliveredFormat == "JPG" }
+                checkContract(session, asset)
+                assertEquals(asset.key.mediaId(), asset.importId())
                 session.prepare(listOf(asset.key))
                 session.open(asset.key,0).use { assertArrayEquals(hash(photo),hash(it.stream.readBytes())) }
-                host.downloadRepository.enqueue(row)
+                host.downloadRepository.enqueue(session, asset)
                 withTimeout(15000) { while (host.downloadRepository.busy) delay(100) }
-                val state = host.downloadRepository.states.value.entries.first { it.key.itemId == row.id }.value
+                val state = host.downloadRepository.states.value.entries.first { it.key.itemId == asset.importId() }.value
                 assertEquals(state.error,DownloadStatus.SAVED,state.status)
                 val saved = app.contentResolver.openInputStream(requireNotNull(state.uri))!!.use { it.readBytes() }
                 assertArrayEquals(hash(photo),hash(saved))
-                bridge.disconnect()
+                host.sessions.disconnect()
                 assertTrue(runCatching { session.open(asset.key,0) }.isFailure)
             } finally {
-                bridge.disconnect()
+                host.sessions.disconnect()
+                settings.setAddress(profile, oldAddress)
+                settings.setOption(profile, oldOption, "officialSession")
+                settings.selectPlugin(oldId)
             }
         }
     }
@@ -167,7 +331,7 @@ class TransferTest {
             assertTrue(runCatching { provider("sony").connect("$address/desc") }.isFailure)
             web.reply("<r><mac>mock</mac></r>")
             provider("ezshare").connect(address).use { session ->
-                web.reply("<r><folder><name>DCIM</name></folder></r>")
+                web.reply("<r><folder><mtime>1700000000000</mtime><name>DCIM</name></folder></r>")
                 val folder = session.list("",null,30).folders.single()
                 web.reply("<r><photo><name>X.jpg</name><imgURL>http://192.0.2.1/photo</imgURL></photo></r>")
                 assertTrue(runCatching { session.list(folder.id,null,30) }.isFailure)
@@ -179,7 +343,7 @@ class TransferTest {
         server().use { web ->
             web.reply("<r><mac>mock</mac></r>")
             val session = provider("ezshare").connect("127.0.0.1:${web.port}")
-            web.reply("<r><folder><name>DCIM</name></folder></r>")
+            web.reply("<r><folder><mtime>1700000000000</mtime><name>DCIM</name></folder></r>")
             val folder = session.list("",null,30).folders.single()
             web.reply("<r><photo><name>X.jpg</name><imgURL>/test</imgURL></photo></r>")
             val asset = session.list(folder.id,null,30).media.single().importable().single()
@@ -197,7 +361,7 @@ class TransferTest {
         server().use { web ->
             web.reply("<r><mac>mock</mac></r>")
             provider("ezshare").connect("127.0.0.1:${web.port}").use { session ->
-                web.reply("<r><folder><name>DCIM</name></folder></r>")
+                web.reply("<r><folder><mtime>1700000000000</mtime><name>DCIM</name></folder></r>")
                 val folder = session.list("",null,30).folders.single()
                 web.reply("""<r><photo><name>A.jpg</name><thumbURL>/tn</thumbURL><imgURL>/a</imgURL></photo>
                     <photo><name>B.jpg</name><imgURL>/b</imgURL></photo></r>""")

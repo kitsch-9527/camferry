@@ -1,9 +1,11 @@
 package com.kitsch.gx85sync.data
 
 import android.graphics.Bitmap
+import com.kitsch.gx85sync.protocol.DownloadFileType
+import camferry.EmbeddedPreview
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.graphics.drawable.BitmapDrawable
+import androidx.core.graphics.drawable.toDrawable
 import androidx.exifinterface.media.ExifInterface
 import coil.ImageLoader
 import coil.decode.DecodeResult
@@ -20,87 +22,36 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-data class Rw2PreviewData(
+data class RawPreviewData(
     val jpegBytes: ByteArray,
     val exifOrientation: Int,
 )
 
-/**
- * Pure-Kotlin Panasonic .RW2 embedded JPEG preview extractor.
- * Parses TIFF-based RW2 header ("II", 0x0055) -> IFD0 -> Tag 0x002E (JpgFromRaw) & Tag 0x0112 (Orientation).
- */
-object Rw2PreviewExtractor {
-    private const val MAX_HEADER_SCAN_BYTES = 1024 * 1024 // 1MB header cap
-    private const val MAX_PREVIEW_BYTES = 8 * 1024 * 1024 // 8MB safety cap
-    private const val TAG_JPG_FROM_RAW = 0x002E
-    private const val TAG_ORIENTATION = 0x0112
-
-    fun isRw2Header(bytes: ByteArray): Boolean {
-        return bytes.size >= 4 &&
-            bytes[0] == 0x49.toByte() &&
-            bytes[1] == 0x49.toByte() &&
-            bytes[2] == 0x55.toByte() &&
-            bytes[3] == 0x00.toByte()
-    }
+/** Uses the same bounded TIFF directory parser as remote range previews. */
+object RawPreviewExtractor {
+    fun supported(header: ByteArray) = DownloadFileType.entries.any { it.isRaw && it.matches(header) }
 
     fun extractEmbeddedJpeg(input: InputStream): ByteArray? = extractPreview(input)?.jpegBytes
 
-    fun extractPreview(input: InputStream): Rw2PreviewData? {
+    fun extractPreview(input: InputStream): RawPreviewData? {
         val buffered = BufferedInputStream(input, 64 * 1024)
         val header = ByteArray(8)
-        if (!readFully(buffered, header, 0, 8)) return null
-        if (!isRw2Header(header)) return null
-
-        val ifdOffset = ByteBuffer.wrap(header, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong()
-        if (ifdOffset < 8L || ifdOffset > MAX_HEADER_SCAN_BYTES) return null
-
-        var position = 8L
-        if (!skipExact(buffered, ifdOffset - position)) return null
-        position = ifdOffset
-
-        val countBytes = ByteArray(2)
-        if (!readFully(buffered, countBytes, 0, 2)) return null
-        position += 2
-        val entryCount = ByteBuffer.wrap(countBytes).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
-        if (entryCount <= 0 || entryCount > 512) return null
-
-        val entriesBytes = ByteArray(entryCount * 12)
-        if (!readFully(buffered, entriesBytes, 0, entriesBytes.size)) return null
-        position += entriesBytes.size
-
-        val bb = ByteBuffer.wrap(entriesBytes).order(ByteOrder.LITTLE_ENDIAN)
-        var jpgOffset = -1L
-        var jpgLength = -1
-        var orientation = ExifInterface.ORIENTATION_UNDEFINED
-        for (i in 0 until entryCount) {
-            val tag = bb.short.toInt() and 0xFFFF
-            val type = bb.short.toInt() and 0xFFFF
-            val count = bb.int
-            val valueOffset = bb.int
-            when (tag) {
-                TAG_JPG_FROM_RAW -> {
-                    if (count > 0 && count <= MAX_PREVIEW_BYTES && valueOffset >= position) {
-                        jpgOffset = valueOffset.toLong()
-                        jpgLength = count
-                    }
-                }
-                TAG_ORIENTATION -> {
-                    // SHORT (type=3) stored in the lower 16 bits of valueOffset (little-endian)
-                    if (type == 3 && count == 1) {
-                        orientation = valueOffset and 0xFFFF
-                    }
-                }
-            }
-        }
-        if (jpgOffset < position || jpgLength <= 0) return null
-
-        if (!skipExact(buffered, jpgOffset - position)) return null
-        val jpeg = ByteArray(jpgLength)
-        if (!readFully(buffered, jpeg, 0, jpgLength)) return null
-
-        // Verify JPEG SOI
-        if (jpeg.size < 4 || jpeg[0] != 0xFF.toByte() || jpeg[1] != 0xD8.toByte()) return null
-        return Rw2PreviewData(jpegBytes = jpeg, exifOrientation = orientation)
+        if (!readFully(buffered, header, 0, 8) || !supported(header)) return null
+        val start = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
+        if (start !in 8..1024 * 1024 || !skipExact(buffered, start - 8L)) return null
+        val count = ByteArray(2)
+        if (!readFully(buffered, count, 0, 2)) return null
+        val entries = ByteBuffer.wrap(count).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 65535
+        if (entries !in 1..512) return null
+        val directory = ByteArray(start + 2 + entries * 12 + 4)
+        header.copyInto(directory)
+        count.copyInto(directory, start)
+        if (!readFully(buffered, directory, start + 2, entries * 12 + 4)) return null
+        val preview = EmbeddedPreview.first(directory) ?: return null
+        if (!skipExact(buffered, preview.offset.toLong() - directory.size)) return null
+        val jpeg = ByteArray(preview.length)
+        if (!readFully(buffered, jpeg, 0, jpeg.size) || jpeg[0] != (-1).toByte() || jpeg[1] != (-40).toByte()) return null
+        return RawPreviewData(jpeg, preview.orientation)
     }
 
     private fun readFully(input: InputStream, buffer: ByteArray, offset: Int, length: Int): Boolean {
@@ -127,16 +78,16 @@ object Rw2PreviewExtractor {
 }
 
 /**
- * Coil Decoder that intercepts Panasonic .RW2 streams, decodes their embedded JPEG preview,
+ * Coil Decoder that intercepts registered RAW streams, decodes their embedded JPEG preview,
  * and auto-rotates the Bitmap using EXIF Orientation (IFD0 Tag 0x0112 or embedded JPEG EXIF).
  */
-class Rw2CoilDecoder(
+class RawCoilDecoder(
     private val source: SourceResult,
     private val options: Options,
 ) : Decoder {
     override suspend fun decode(): DecodeResult? {
         val preview = source.source.source().inputStream().use { stream ->
-            Rw2PreviewExtractor.extractPreview(stream)
+            RawPreviewExtractor.extractPreview(stream)
         } ?: return null
         val jpegBytes = preview.jpegBytes
 
@@ -170,7 +121,7 @@ class Rw2CoilDecoder(
 
         val rotated = applyExifOrientation(rawBitmap, orientation)
         return DecodeResult(
-            drawable = BitmapDrawable(options.context.resources, rotated),
+            drawable = rotated.toDrawable(options.context.resources),
             isSampled = sampleSize > 1,
         )
     }
@@ -188,8 +139,8 @@ class Rw2CoilDecoder(
                 if (n <= 0) break
                 read += n
             }
-            return if (read == 4 && Rw2PreviewExtractor.isRw2Header(header)) {
-                Rw2CoilDecoder(result, options)
+            return if (read == 4 && RawPreviewExtractor.supported(header)) {
+                RawCoilDecoder(result, options)
             } else {
                 null
             }

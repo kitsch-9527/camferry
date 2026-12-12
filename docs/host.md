@@ -2,9 +2,11 @@
 
 2026-12-12 · [架构总览](camferry-architecture.md) · [数据模型](data-model.md) · [通用客户端](../app/src/main/java/com/kitsch/gx85sync/platform/ProviderAdapter.kt)
 
+应用与 GX85、ez Share、Sony α7S 插件均计划以 **1.0.0** [首次正式发布](release-1.0.0.md)。本文参考开发基座  0.4.2（构建 11），接口版本仍为 API 1。开发时请先读[完整调用手册](plugin-api-v1.md)和[插件实现规范](plugin-implementation.md)。
+
 ## 模块边界
 
-camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开会话、处理传输、检查长度和文件头，再通过 Android 公开照片。lumix 独立编译，保留 GX85 的专用浏览体验。外部插件通过 Android ContentProvider 调用和文件描述符接入。v1 选择该系统接口以复用 Android 的权限检查和流式读取，平台设计中 AIDL、独立签名根、自动后台同步属于后续扩展。
+camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开会话、处理传输、检查长度和文件头，再通过 Android 公开照片。lumix 独立编译，在 GX85 插件中处理握手和浏览协议。外部插件通过 Android ContentProvider 调用和文件描述符接入。v1 选择该系统接口以复用 Android 的权限检查和流式读取，平台设计中 AIDL、独立签名根、自动后台同步属于后续扩展。
 
 [ComponentManager](../app/src/main/java/com/kitsch/gx85sync/platform/ComponentManager.kt) 查询 `dev.camferry.CAMERA_PROVIDER`。插件与底座必须使用相同签名，Provider 已启用、导出，并以 `${host}.permission.CAMERA_PLUGIN` 同时保护读写。应用元数据 camferry.minApi 和 camferry.maxApi 声明接口范围，camferry.minHost 声明最低底座构建号。Android minSdk 独立判断。参考 [GX85 清单](../plugins/gx85/src/main/AndroidManifest.xml)。
 
@@ -20,21 +22,23 @@ camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开�
 
 | 方法 | 输入 | 输出 |
 | --- | --- | --- |
-| connect | address 与 api | result 字符串中的 JSON 包含 session、device、storage，设备与介质键由插件生成 |
+| connect | address 与 api | result 字符串中的 JSON 包含 session、device、storage、identityScope，设备与介质键由插件生成 |
 | list | session、folder、cursor、limit，根目录为空串 | folders、items 与可选 next。每页总项数不超过 limit。参考示例的中文特殊字符目录 |
 | openAssetFile | 只读 asset URI，携带 session、folder、id、generation、variant | Android AssetFileDescriptor，文件只含请求的资源 |
-| close | session | 空 JSON 对象，允许重复关闭 |
+| close | session | 空 JSON 对象。客户端只发送一次，旧令牌可能被拒绝 |
 
-资源键独立于分组、缩略图和短期 URL。身份不确定时使用会话范围键，避免跨设备错误去重。底座构建 8 支持 PHOTO 下的 ORIGINAL（JPG 或 RW2）及用户明确选择的 CONVERTED、DELIVERED（仅 JPG）。源格式、转换结果和未知种类单独建模。SyncJournal 提供检查点与候选项原子提交、重复发现去重、重启读取和发布确认。现有手动相册还没有调度增量发现；外部读取使用零偏移。接入真实增量和范围读取时，需验证卡端时间、代际和返回范围。
+资源键独立于分组、缩略图和短期 URL。身份不确定时使用会话范围键，避免跨设备错误去重。基座构建 11 支持 PHOTO 下的 ORIGINAL（JPG、RW2 或 ARW）及用户明确选择的 CONVERTED、DELIVERED（仅 JPG）。源格式、转换结果和未知种类单独建模。SyncJournal 提供检查点与候选项原子提交、重复发现去重、重启读取和发布确认。现有手动相册还没有调度增量发现；外部读取使用零偏移。接入真实增量和范围读取时，需验证卡端时间、代际和返回范围。
 
 ### 通用消息与失败处理
 
 底座调用 `ContentResolver.call(base, method, null, extras)`，base 为 content:// 加插件包名。extras 是 Bundle。成功返回 Bundle 的 result 字符串，内容为 JSON 对象。失败返回 error 字符串。相机响应缺字段或插件无响应时终止该次请求。插件应在连接失效时拒绝旧令牌。客户端 close 只发送一次，插件仍应容忍重复释放资源。
 
+通用目录还可返回 modifiedAt 和 firstPhotoAt，媒体可返回 deviceFingerprint 和 fullPreview。条件与示例见[调用手册](plugin-api-v1.md#ipc)。
+
 以下是最小示例，设备名和标识符均为示意。connect 传 address 字符串和整数 api=1，取得会话。
 
 ```json
-{"session":"s1","device":"demo-body","storage":"card-a"}
+{"session":"s1","device":"demo-body","storage":"card-a","identityScope":"STABLE"}
 ```
 
 list 传 session=s1、folder 空串、cursor 空值和整数 limit=20。limit 范围为 1 至 200，folders 与 items 合计不得超限。下例省略 next 表示末页。
@@ -59,10 +63,10 @@ items 映射到 Page.media。可选 capturedAt 映射为 capturedAtMillis。asse
 content://dev.camferry.plugin.demo/asset?session=s1&folder=&id=1&generation=g1&variant=JPG
 ```
 
-## 构建 8 的可选扩展
+## 构建 11 支持的可选扩展
 
-- connect 可声明 identityScope 为 STABLE、DEVICE_ONLY 或 SESSION。旧协议缺省按 STABLE 处理。GX85 桥接显式采用 DEVICE_ONLY。新插件只有在设备与存储身份均有证据时才应选择 STABLE。
-- boundTransfer 为 true 时，插件应声明受同一签名权限保护的 dev.camferry.TRANSFER 服务，底座在文件描述符有效期间绑定它。没有该能力的插件仍用普通 AssetFileDescriptor。
+- connect 必须声明 identityScope 为 STABLE、DEVICE_ONLY 或 SESSION。设备与存储身份均可靠时才选 STABLE。
+- capabilities 包含 BOUND_TRANSFER 时，插件应声明受同一签名权限保护的 dev.camferry.TRANSFER 服务，底座在文件描述符有效期间绑定它。没有该能力的插件仍用普通 AssetFileDescriptor。
 - DELIVERED 表示可导入、来源未核实的相机交付件。发出此角色的插件必须声明 minHost 至少为 8。详见[模型](data-model.md)与[虚拟机回归](protocol-validation.md)。
 - 底座按会话调用 prepare(keys)，默认校验来源。GX85 在此预解析 URL。单个或整页导入都通过 Session.open(key, 0)，传输结束后释放绑定和流。
 
@@ -147,7 +151,7 @@ sequenceDiagram
     end
 ```
 
-connect 返回 networkTransfer=true 时，[CameraBridge](../app/src/main/java/com/kitsch/gx85sync/platform/CameraBridge.kt) 在首个文件传输前为整批资源逐项解析请求，按 ResourceKey 在内存缓存，清理会话时丢弃。这样用户切到系统相册后，已准备的下一项无需重新拉起 Provider。准备失败的项在读取时再请求，仍可能受系统后台启动限制。旧插件未声明该能力时保留 BoundTransfer 和可靠管道路径。
+声明 DIRECT_HTTP 的会话由 [ProviderAdapter](../app/src/main/java/com/kitsch/gx85sync/platform/ProviderAdapter.kt) 在队列启动前准备原件，按资源键在会话内保存直读参数。未获得计划时读取 /asset，关闭时释放缓存。BOUND_TRANSFER 可单独声明。
 
 [NetworkOriginal](../app/src/main/java/com/kitsch/gx85sync/platform/NetworkOriginal.kt) 核对当前相机 IP，拒绝带用户信息的地址，禁用代理与重定向，读取超时 20 秒。长度优先取 X-FILE_SIZE，再取响应体长度。拍摄时间读取 X-REC_DATE_TIME。会话失效时需重新连接，任务仅保留资源身份。
 
@@ -157,6 +161,6 @@ Android 13 起首次主动导入时请求通知权限。拒绝后仍可导入，
 
 [实机验证](gx85-notifications-2026-12-12.md)覆盖 OPPO API 36 亮屏切到系统相册，4 个文件共 48,792,064 字节，约 30.6 秒，逐项 SHA-256 一致。长时间熄屏、强制停止和其他厂商系统仍待验证。
 
-noBackupFilesDir/imports 保存按资源键区分的任务。重连同一来源后重新读取相机目录并从头下载中断的原片，处理已登记的部分文件，不承诺字节级续传。机身未提供可靠的存储卡序列号，换卡且文件编号相同时仍可能冲突。自定义文档目录需保留原授权。
+noBackupFilesDir/imports 保存按资源键区分的任务。GX85 只能确认机身身份，重连后清理旧会话未发布的临时输出和任务，需重新选择照片。同一张照片跨连接再次导入可能产生副本。自定义文档目录需保留原授权。
 
 app/src/test/resources/gx85 来自 DMC-GX85 固件 1.30。device.xml 替换设备名、序列号和 UDN。701.xml、play.xml、first.xml 和 last.xml 为实际响应，规范化行尾。两页请求的起始项与数量分别为 148/10、0/8。未保存私人图像。执行 ./gradlew :camera-core:test :app:testDebugUnitTest 可离线回放。

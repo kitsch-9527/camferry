@@ -13,6 +13,7 @@ object AppLog {
     private val lock = Any()
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
+    val recording = MutableStateFlow(true)
 
     fun d(tag: String, message: String) = append("D", tag, message)
 
@@ -24,6 +25,7 @@ object AppLog {
     }
 
     private fun append(level: String, tag: String, message: String) {
+        if (!recording.value) return
         val line = "${LocalTime.now().format(formatter)} $level/$tag $message"
         output(line)
         synchronized(lock) {

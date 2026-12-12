@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <!-- Center the 64-unit site mark within the launcher's 72dp visible area. -->
+    <group android:translateX="16" android:translateY="16">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M10 24q0-5 5-5h7l4-6h14l4 6h5q5 0 5 5v18q0 5-5 5H15q-5 0-5-5Z M20 32a12 12 0 1 0 24 0a12 12 0 1 0 -24 0Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M32 27v10m-4.3-4.3 4.3 4.3 4.3-4.3" />
+        <path android:fillColor="#EC612D"
+            android:pathData="M45 25a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="3"
+            android:strokeLineCap="round" android:pathData="M17 52h30" />
+    </group>
+</vector>

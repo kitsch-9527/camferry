@@ -4,833 +4,533 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import com.kitsch.gx85sync.R
 import com.kitsch.gx85sync.core.AppContainer
-import com.kitsch.gx85sync.core.AppLog
-import com.kitsch.gx85sync.data.DownloadKey
-import com.kitsch.gx85sync.data.DownloadState
-import com.kitsch.gx85sync.data.DownloadStatus
-import com.kitsch.gx85sync.data.SessionPhase
 import com.kitsch.gx85sync.data.SettingsStore
 import com.kitsch.gx85sync.protocol.DownloadFileType
 import com.kitsch.gx85sync.protocol.DownloadFormat
-import com.kitsch.gx85sync.protocol.MediaItem
-import com.kitsch.gx85sync.ui.AppViewModelFactory
-import com.kitsch.gx85sync.ui.components.ErrorCard
-import com.kitsch.gx85sync.ui.components.InfoRow
-import kotlinx.coroutines.delay
-import java.util.Locale
+import com.kitsch.gx85sync.ui.*
+import com.kitsch.gx85sync.ui.components.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlbumScreen(
+fun <T> CameraPicker(
     container: AppContainer,
+    photos: List<Photo<T>>,
+    deviceName: String?,
+    total: Int?,
+    busy: Boolean,
+    errorMessage: String?,
+    notice: String?,
+    refresh: () -> Unit,
+    next: (() -> Unit)?,
+    onReconnect: () -> Unit,
     onBack: () -> Unit,
-    onOpenLog: () -> Unit,
-    onOpenGallery: () -> Unit,
-    viewModel: AlbumViewModel = viewModel(factory = AppViewModelFactory(container)),
+    submit: (ImportPlan<T>) -> Unit,
+    pageKey: Any? = null,
+    folderCount: Int = 0,
+    header: @Composable ColumnScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
-    val download = com.kitsch.gx85sync.ui.rememberDownloadAction()
-    val state by viewModel.state.collectAsState()
-    val camera by container.cameraRepository.camera.collectAsState()
+    val scope = rememberCoroutineScope()
+    val download = rememberDownloadAction()
     val queueProgress by container.downloadRepository.queue.collectAsState()
-    val pickRawDirLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-                .onFailure { AppLog.w("Album", "持久化 RAW 目录权限失败: ${it.message}") }
-            viewModel.setRawTreeUri(uri.toString())
+    val store = container.settingsStore
+    val grid by store.albumGridMode.collectAsState(true)
+    val defaultFormat by store.downloadFormat.collectAsState(DownloadFormat.JPG)
+    val rawTree by store.rawTreeUri.collectAsState(null)
+    val pickRawDirLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null)
+                scope.launch {
+                    runCatching {
+                            context.contentResolver.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            )
+                            store.setRawTreeUri(uri.toString())
+                            container.downloadRepository.clearRawStates()
+                        }
+                        .onFailure {
+                            android.widget.Toast.makeText(
+                                    context,
+                                    "无法使用该目录",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                )
+                                .show()
+                        }
+                }
+        }
+    val go = LocalRoute.current
+    var device by remember { mutableStateOf(false) }
+    var disconnect by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var choices by rememberSaveable { mutableStateOf(PhotoChoices()) }
+    val selected = choices.selected
+    val byId = remember(photos) { photos.associateBy { it.id } }
+    val chosenPhotos = remember(selected, photos) { photos.filter { it.id in selected } }
+    val selecting = picking || chosenPhotos.isNotEmpty()
+    fun toggle(id: String) {
+        byId[id]?.let { choices = choices.toggle(it, defaultFormat) }
+    }
+    var pending by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var preview by remember { mutableStateOf<List<Photo<T>>>(emptyList()) }
+    var previewAll by remember { mutableStateOf(false) }
+    var initial by remember { mutableIntStateOf(0) }
+    var filter by rememberSaveable { mutableStateOf(AlbumFilter.ALL) }
+    val visible =
+        remember(photos, filter) { photos.filter { filter.accepts(it.formats.isNotEmpty()) } }
+    val library = remember(visible) { PhotoLibrary(visible) }
+    fun clear() {
+        picking = false
+        choices = PhotoChoices()
+    }
+    fun show(items: List<Photo<T>>, item: Photo<T>) {
+        initial = items.indexOf(item).coerceAtLeast(0)
+        previewAll = items === library.ordered
+        preview = items
+    }
+    androidx.activity.compose.BackHandler(selecting) { clear() }
+    val connected = deviceName != null
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(connected) {
+        if (!connected) gridState.scrollToItem(0)
+    }
+    val thumbnailOrder = remember(gridState) { ThumbnailOrder(gridState) }
+    LaunchedEffect(preview.isNotEmpty(), queueProgress.running) {
+        thumbnailOrder.paused = preview.isNotEmpty() || queueProgress.running
+    }
+    val footerKey = "load-more-$pageKey"
+    val autoLoad = connected && !busy && errorMessage == null &&
+        preview.isEmpty() && pending.isEmpty() && next != null
+    LaunchedEffect(autoLoad, pageKey) {
+        if (autoLoad) {
+            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.any { it.key == footerKey } }
+                .first { it }
+            next.invoke()
         }
     }
-
-    LaunchedEffect(state.refreshNotice) {
-        if (state.refreshNotice != null) {
-            delay(2200)
-            viewModel.clearRefreshNotice()
-        }
-    }
-
-    val visibleItems = remember(state.items, state.filter, state.downloadFormat) {
-        when (state.filter) {
-            AlbumFilter.ALL -> state.items
-            AlbumFilter.DOWNLOADABLE -> state.items.filter { it.isDownloadableFor(state.downloadFormat) }
-            AlbumFilter.UNSUPPORTED -> state.items.filter { !it.isDownloadableFor(state.downloadFormat) }
-        }
-    }
-    val downloadableCount = remember(state.items, state.downloadFormat) {
-        state.items.count { it.isDownloadableFor(state.downloadFormat) }
-    }
-
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(camera?.friendlyName ?: "相机同步")
-                        if (state.totalMatches > 0) {
-                            Text(
-                                text = "第 ${state.currentPage}/${state.totalPages} 页 · 共 ${state.totalMatches} 张",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+            if (!selecting) MainBar(0, refresh)
+            else
+                TopAppBar(
+                    title = {
+                        Text(
+                            "已选择 ${chosenPhotos.size} 张",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    },
+                    navigationIcon = { Action(R.drawable.ic_close, "退出多选") { clear() } },
+                    actions = {
+                        Action(R.drawable.ic_image, "预览已选照片", chosenPhotos.isNotEmpty()) {
+                            val items = chosenPhotos
+                            show(items, items.first())
                         }
-                    }
-                },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("返回") }
-                },
-                actions = {
-                    TextButton(onClick = onOpenGallery) { Text("相册") }
-                    TextButton(onClick = viewModel::toggleViewMode) {
-                        Text(if (state.isGridMode) "列表" else "宫格")
-                    }
-                    TextButton(
-                        onClick = viewModel::quickRefresh,
-                        enabled = !state.loading && !state.refreshing,
-                    ) {
-                        Text(if (state.refreshing) "刷新中" else "快刷")
-                    }
-                    TextButton(onClick = onOpenLog) { Text("日志") }
-                },
-            )
+                        Action(
+                            R.drawable.ic_all,
+                            "全选已加载的可导入照片",
+                            click = {
+                                choices = choices.selectAll(photos, defaultFormat)
+                            },
+                        )
+                    },
+                )
         },
         bottomBar = {
-            Surface(tonalElevation = 4.dp) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            if (!selecting) Dock(0)
+            else Column {
+                if (chosenPhotos.isNotEmpty()) {
+                    val modes = chosenPhotos.groupingBy { choices.mode(it, defaultFormat) }.eachCount()
+                    Text(modes.entries.joinToString("  ·  ") { (mode, n) ->
+                        "${mode.label} $n 张"
+                    }, Modifier.padding(horizontal = 16.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(
+                            controlInsets()
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        )
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (state.selected.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "已选 ${state.selected.size} 张",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = viewModel::clearSelection) { Text("清空") }
-                            Button(onClick = { download { viewModel.downloadSelected() } }) { Text("同步选中") }
-                        }
-                    }
-                    if (state.totalMatches > 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            OutlinedButton(
-                                onClick = viewModel::prevPage,
-                                enabled = state.currentPage > 1 && !state.loading,
-                            ) {
-                                Text("上一页")
-                            }
-                            Text(
-                                text = "第 ${state.currentPage} / ${state.totalPages} 页",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            OutlinedButton(
-                                onClick = viewModel::nextPage,
-                                enabled = state.currentPage < state.totalPages && !state.loading,
-                            ) {
-                                Text("下一页")
-                            }
-                        }
+                    QuietButton(onClick = { choices = PhotoChoices() }) { Text("清空") }
+                    PrimaryButton(
+                        onClick = { pending = ArrayList(chosenPhotos.map { it.id }) },
+                        enabled = connected && chosenPhotos.isNotEmpty(),
+                    ) {
+                        Text("导入 ${chosenPhotos.size} 张")
                     }
                 }
             }
         },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            if (state.refreshing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            if (queueProgress.running) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            when {
+                busy && photos.isEmpty() ->
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else ->
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = if (grid) GridCells.Adaptive(100.dp) else GridCells.Fixed(1),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        val pct = if (queueProgress.currentTotal > 0) {
-                            ((queueProgress.currentBytes * 100) / queueProgress.currentTotal).coerceIn(0, 100).toInt()
-                        } else {
-                            -1
-                        }
-                        val detail = buildString {
-                            append("正在同步 ${queueProgress.currentTitle ?: "照片"}")
-                            if (pct >= 0) append(" $pct%")
-                            if (queueProgress.currentTotal > 0) {
-                                append(
-                                    String.format(
-                                        Locale.US,
-                                        " (%.1f/%.1f MB)",
-                                        queueProgress.currentBytes / (1024.0 * 1024.0),
-                                        queueProgress.currentTotal / (1024.0 * 1024.0),
-                                    ),
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column {
+                                if (!connected || errorMessage != null) {
+                                    Card(
+                                        colors =
+                                            CardDefaults.cardColors(
+                                                containerColor =
+                                                    MaterialTheme.colorScheme.errorContainer
+                                            )
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                            Text(errorMessage ?: "相机连接已中断，已加载的照片和选中项仍可查看。")
+                                            Row {
+                                                QuietButton(
+                                                    onClick = {
+                                                        if (connected) refresh() else onReconnect()
+                                                    }
+                                                ) {
+                                                    Text(if (connected) "重试" else "重新连接")
+                                                }
+                                                if (!connected) {
+                                                    QuietButton(onClick = onBack, enabled = !queueProgress.running) {
+                                                        Text("直接断开")
+                                                    }
+                                                }
+                                                QuietButton(onClick = { go("log") }) { Text("诊断") }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!selecting)
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                    ) {
+                                        Option(
+                                            R.drawable.ic_camera,
+                                            deviceName ?: "相机",
+                                            if (connected) "●  Wi-Fi 已连接" else "相机已断开",
+                                        ) {
+                                            device = true
+                                        }
+                                    }
+                                AlbumTitle(
+                                    "相机相册",
+                                    if (folderCount > 0 && photos.isEmpty()) "$folderCount 个文件夹"
+                                    else "${total ?: photos.size} 张照片",
+                                    grid,
+                                    { scope.launch { store.setAlbumGridMode(!grid) } },
+                                    if (selecting || !connected || photos.isEmpty()) null
+                                    else {
+                                        { picking = true }
+                                    },
                                 )
+                                FlowRow(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AlbumFilter.entries.forEach { option ->
+                                        FilterChip(
+                                            filter == option,
+                                            { filter = option },
+                                            label = {
+                                                Text(listOf("全部", "可导入", "不可导入")[option.ordinal])
+                                            },
+                                            leadingIcon =
+                                                if (filter == option) {
+                                                    { Glyph(R.drawable.ic_check) }
+                                                } else null,
+                                        )
+                                    }
+                                }
+                                header()
+                                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                notice?.let { Text(it) }
+                                if (
+                                    visible.isEmpty() &&
+                                        !busy &&
+                                        folderCount == 0 &&
+                                        errorMessage == null
+                                )
+                                    Section(if (photos.isEmpty()) "相机里还没有照片" else "当前筛选条件下暂无照片")
                             }
-                            append(" · 剩余 ${queueProgress.remaining}")
                         }
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        if (pct >= 0) {
-                            LinearProgressIndicator(
-                                progress = { pct / 100f },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            }
-            state.refreshNotice?.let { notice ->
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            // Format & filter bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DownloadFormat.entries.forEach { format ->
-                        FilterChip(
-                            selected = state.downloadFormat == format,
-                            onClick = { viewModel.setDownloadFormat(format) },
-                            label = { Text(format.label) },
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (downloadableCount > 0) {
-                        TextButton(onClick = viewModel::selectAllDownloadable) {
-                            Text("全选本页")
-                        }
-                    }
-                }
-                if (state.downloadFormat != DownloadFormat.JPG) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "RAW 目录: ${SettingsStore.formatTreeUriPath(state.rawTreeUri)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { pickRawDirLauncher.launch(null) }) {
-                            Text("更改")
-                        }
-                    }
-                }
-            }
-
-            when {
-                state.loading && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        photos(
+                            library,
+                            grid,
+                            selected,
+                            selecting,
+                            {
+                                picking = true
+                                toggle(it)
+                            },
+                            thumbnailOrder = thumbnailOrder,
                         ) {
-                            CircularProgressIndicator()
-                            Text("正在加载第 ${state.currentPage} 页（每页 ${state.pageSize} 张）…")
+                            show(library.ordered, it)
                         }
-                    }
-                }
-
-                state.needsPlayback -> {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Card {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text("相机未处于回放模式（701）", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "请按相机上的播放键（▶）或点击下方按钮重新申请访问控制并切到回放模式。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Button(onClick = viewModel::requestAccessAndReload) {
-                                    Text("重新申请并刷新")
+                        if (next != null)
+                            item(key = footerKey, span = { GridItemSpan(maxLineSpan) }) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        if (total == null) "已加载 ${photos.size} 张"
+                                        else "已加载 ${photos.size} / $total 张"
+                                    )
+                                    if (busy) Text("加载中…")
+                                    else if (connected && errorMessage != null)
+                                        QuietButton(onClick = next) { Text("重试加载") }
                                 }
                             }
-                        }
                     }
+            }
+        }
+    }
+    if (device)
+        Sheet("相机连接", { device = false }) {
+            Option(R.drawable.ic_camera, deviceName ?: "相机", "管理设备与插件") {
+                device = false
+                go("components")
+            }
+            Option(R.drawable.ic_wifi, "连接设置", "设备地址与连接选项") {
+                device = false
+                go("advanced")
+            }
+            Option(R.drawable.ic_refresh, "刷新相册", "重新读取相机目录") {
+                device = false
+                refresh()
+            }
+            Option(R.drawable.ic_close, "断开相机", "释放当前连接") {
+                device = false
+                disconnect = true
+            }
+        }
+    if (disconnect)
+        AlertDialog(
+            onDismissRequest = { disconnect = false },
+            title = { Text("释放相机访问？") },
+            text = { Text(if (queueProgress.running) "请等待导入结束。" else "断开后需要重新连接才能浏览。") },
+            confirmButton = {
+                PrimaryButton(
+                    enabled = !container.downloadRepository.busy,
+                    onClick = {
+                        disconnect = false
+                        clear()
+                        onBack()
+                    },
+                ) {
+                    Text("断开")
                 }
-
-                state.error != null -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+            },
+            dismissButton = { QuietButton(onClick = { disconnect = false }) { Text("取消") } },
+        )
+    LaunchedEffect(library, previewAll, byId) {
+        if (preview.isNotEmpty()) preview = preview.mapNotNull { byId[it.id] }
+        if (preview.isNotEmpty() && previewAll) {
+            val shown = preview.map { it.id }.toSet()
+            preview = preview + library.ordered.filterNot { it.id in shown }
+        }
+    }
+    if (preview.isNotEmpty())
+        PhotoViewer(
+            preview,
+            initial,
+            { preview = emptyList() },
+            selected,
+            allowPrefetch = connected && !queueProgress.running,
+            more = if (previewAll && connected && !busy) next else null,
+        ) { photo ->
+            FormatPicker(listOf(photo), choices.mode(photo, defaultFormat)) {
+                choices = choices.choose(photo, it)
+            }
+            SecondaryButton(enabled = photo.formats.isNotEmpty(), onClick = { toggle(photo.id) }) {
+                Text(if (photo.id in selected) "✓ 已选择" else "选择此张")
+            }
+            PrimaryButton(
+                enabled = connected && (photo.formats.isNotEmpty() || chosenPhotos.isNotEmpty()),
+                onClick = {
+                    pending =
+                        if (chosenPhotos.isEmpty()) arrayListOf(photo.id)
+                        else ArrayList(chosenPhotos.map { it.id })
+                },
+            ) {
+                Text(if (chosenPhotos.isEmpty()) "导入此张" else "导入 ${chosenPhotos.size} 张")
+            }
+        }
+    if (pending.isNotEmpty()) {
+        val pendingSet = remember(pending) { pending.toSet() }
+        val chosen = photos.filter { it.id in pendingSet }
+        var format by rememberSaveable(pending) { mutableStateOf<DownloadFormat?>(null) }
+        val plan = ImportPlan(chosen) { format ?: choices.mode(it, defaultFormat) }
+        val jobs = plan.pendingFiles
+        val space by
+            produceState<Long?>(null, queueProgress.running, format) {
+                value =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                                val storage =
+                                    context.getSystemService(
+                                        android.os.storage.StorageManager::class.java
+                                    )
+                                storage.getAllocatableBytes(
+                                    android.os.storage.StorageManager.UUID_DEFAULT
+                                )
+                            }
+                            .getOrNull()
+                    }
+            }
+        val insufficient =
+            space?.let { free ->
+                val internal = jobs.filter { rawTree == null || !it.second.isRaw }
+                internal.isNotEmpty() && (free == 0L || internal.sumOf { (p, t) -> p.sizes[t] ?: 0L } > free)
+            } == true
+        val skipped = plan.skipped
+        val existing = plan.existing
+        var error by remember { mutableStateOf<String?>(null) }
+        fun start() {
+            download {
+                runCatching { submit(plan) }
+                    .onSuccess {
+                        pending = arrayListOf()
+                        preview = emptyList()
+                        clear()
+                        go("tasks")
+                    }
+                    .onFailure { error = it.message }
+            }
+        }
+        val permission =
+            rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) { result ->
+                if (result.values.all { it }) start() else error = "需要存储权限才能保存照片"
+            }
+        Sheet("确认导入", { pending = arrayListOf() }) {
+            Text("已选择 ${chosen.size} 张 · 预计保存 ${jobs.size} 个文件")
+            val jpg = jobs.count { !it.second.isRaw }
+            if (chosen.none { photo -> photo.formats.any { it.isRaw } }) {
+                Text("待导入 JPG $jpg 个")
+            } else {
+                Text("待导入 JPG $jpg 个 · RAW ${jobs.size - jpg} 个")
+                if (chosen.size > 1) {
+                    Row(Modifier.fillMaxWidth().clickable { format = null }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(format == null, { format = null })
+                        Text("按每张照片的选择")
+                    }
+                    Section("统一格式")
+                } else Section("文件格式")
+                DownloadFormat.entries.forEach { f ->
+                    val available = chosen.any { it.formats.any { type -> type in f.requestedTypes() } }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = available) { format = f }
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ErrorCard(state.error ?: "未知错误")
-                        Button(onClick = viewModel::quickRefresh) { Text("重试") }
+                        RadioButton((format ?: chosen.singleOrNull()?.let { choices.mode(it, defaultFormat) }) == f, { format = f }, enabled = available)
+                        Text(f.label)
                     }
                 }
-
-                visibleItems.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("当前页暂无照片", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            }
+            Section("保存位置")
+            if (plan.files.any { !it.second.isRaw }) Text("JPG · Pictures/GX85Sync")
+            if (plan.files.any { it.second.isRaw }) {
+                Text("RAW · " + SettingsStore.formatTreeUriPath(rawTree))
+                QuietButton(
+                    enabled = !queueProgress.running,
+                    onClick = { pickRawDirLauncher.launch(rawTree?.let(Uri::parse)) },
+                ) {
+                    Text("更改 RAW 目录")
                 }
-
-                state.isGridMode -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(visibleItems, key = { it.id }) { item ->
-                            MediaGridCard(
-                                item = item,
-                                format = state.downloadFormat,
-                                selected = item.id in state.selected,
-                                savedJpg = state.isSaved(item.id, DownloadFileType.JPG),
-                                savedRaw = state.isSaved(item.id, DownloadFileType.RW2),
-                                savedUri = state.savedUris[item.id],
-                                jpgState = state.downloadStates[DownloadKey(item.id, DownloadFileType.JPG)],
-                                rawState = state.downloadStates[DownloadKey(item.id, DownloadFileType.RW2)],
-                                onOpenPreview = { viewModel.openPreview(item) },
-                                onToggleSelect = { viewModel.toggleSelected(item.id) },
+            }
+            if (plan.pendingBytes > 0)
+                Text(
+                    "已知文件大小 · " +
+                        android.text.format.Formatter.formatFileSize(context, plan.pendingBytes)
+                )
+            if (insufficient)
+                Text("手机空间不足，请释放空间后重新打开导入面板。", color = MaterialTheme.colorScheme.error)
+            if (chosen.any { it.unverified })
+                Text("包含来源未核实的相机 JPEG，可能是转换后的图片。", color = MaterialTheme.colorScheme.error)
+            if (skipped > 0) Text("将跳过 $skipped 个缺少原件的文件")
+            if (existing > 0) Text("$existing 个文件已导入，本次自动跳过。")
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                QuietButton(onClick = { pending = arrayListOf() }) { Text("取消") }
+                PrimaryButton(
+                    enabled = connected && !insufficient && jobs.isNotEmpty(),
+                    onClick = {
+                        if (android.os.Build.VERSION.SDK_INT < 29)
+                            permission.launch(
+                                arrayOf(
+                                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                )
                             )
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(visibleItems, key = { it.id }) { item ->
-                            MediaListRow(
-                                item = item,
-                                format = state.downloadFormat,
-                                selected = item.id in state.selected,
-                                savedJpg = state.isSaved(item.id, DownloadFileType.JPG),
-                                savedRaw = state.isSaved(item.id, DownloadFileType.RW2),
-                                savedUri = state.savedUris[item.id],
-                                jpgState = state.downloadStates[DownloadKey(item.id, DownloadFileType.JPG)],
-                                rawState = state.downloadStates[DownloadKey(item.id, DownloadFileType.RW2)],
-                                onOpenPreview = { viewModel.openPreview(item) },
-                                onToggleSelect = { viewModel.toggleSelected(item.id) },
-                                onDownload = { download { viewModel.downloadOne(item) } },
-                            )
-                        }
-                    }
+                        else start()
+                    },
+                ) {
+                    Text(if (jobs.isEmpty() && existing > 0) "已全部导入" else "导入 ${jobs.size} 个文件")
                 }
             }
         }
     }
-
-    // Full-screen progressive large-image preview dialog
-    state.previewItem?.let { currentPreview ->
-        val index = visibleItems.indexOfFirst { it.id == currentPreview.id }.coerceAtLeast(0)
-        CameraPhotoPreviewDialog(
-            items = visibleItems,
-            initialIndex = index,
-            format = state.downloadFormat,
-            savedUris = state.savedUris,
-            isSaved = { id, type -> state.isSaved(id, type) },
-            downloadStates = state.downloadStates,
-            onDownload = { item -> download { viewModel.downloadOne(item) } },
-            onDismiss = viewModel::closePreview,
-        )
-    }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MediaGridCard(
-    item: MediaItem,
-    format: DownloadFormat,
-    selected: Boolean,
-    savedJpg: Boolean,
-    savedRaw: Boolean,
-    savedUri: Uri?,
-    jpgState: DownloadState?,
-    rawState: DownloadState?,
-    onOpenPreview: () -> Unit,
-    onToggleSelect: () -> Unit,
+private fun <T> FormatPicker(
+    photos: List<Photo<T>>,
+    preferred: DownloadFormat,
+    onSelect: (DownloadFormat) -> Unit,
 ) {
-    val context = LocalContext.current
-    val downloadable = item.isDownloadableFor(format)
-    val remoteThumb = item.thumbnailUrl ?: item.largeThumbnailUrl
-    val thumbRequest = remember(item.id, savedUri, remoteThumb) {
-        ImageRequest.Builder(context)
-            .data(savedUri ?: remoteThumb)
-            .size(256, 256)
-            .diskCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
-            .memoryCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
-            .crossfade(120)
-            .build()
-    }
-    val activeProgress = listOfNotNull(jpgState, rawState)
-        .firstOrNull { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onOpenPreview,
-                onLongClick = { if (downloadable) onToggleSelect() },
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-        ),
+    if (photos.isEmpty()) return
+    val types = remember(photos) { photos.flatMap { it.formats }.toSet() }
+    if (types.isEmpty() || types == setOf(DownloadFileType.JPG)) return
+    val active = preferred.forSelection(types)
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            ) {
-                if (savedUri != null || remoteThumb != null) {
-                    AsyncImage(
-                        model = thumbRequest,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(
-                        text = "无预览",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-
-                if (downloadable) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = { onToggleSelect() },
-                        modifier = Modifier.align(Alignment.TopStart),
-                    )
-                }
-
-                // Format + synced badge
-                Surface(
-                    color = Color.Black.copy(alpha = 0.62f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                ) {
-                    val badge = when {
-                        item.hasRaw && item.hasJpg -> "JPG+RAW"
-                        item.hasRaw -> "RAW"
-                        else -> "JPG"
-                    }
-                    val syncedMark = if (savedJpg || savedRaw) " ✓" else ""
-                    Text(
-                        text = "$badge$syncedMark",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-
-                if (activeProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { activeProgress.progressFraction() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter),
-                    )
-                }
-            }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        DownloadFormat.entries.forEach { format ->
+            FilterChip(
+                selected = format == active,
+                onClick = { onSelect(format) },
+                enabled = format.requestedTypes().any(types::contains) && format.forSelection(types) == format,
+                label = { Text(format.label) },
             )
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MediaListRow(
-    item: MediaItem,
-    format: DownloadFormat,
-    selected: Boolean,
-    savedJpg: Boolean,
-    savedRaw: Boolean,
-    savedUri: Uri?,
-    jpgState: DownloadState?,
-    rawState: DownloadState?,
-    onOpenPreview: () -> Unit,
-    onToggleSelect: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    val context = LocalContext.current
-    val downloadable = item.isDownloadableFor(format)
-    val remoteThumb = item.thumbnailUrl ?: item.largeThumbnailUrl
-    val thumbRequest = remember(item.id, savedUri, remoteThumb) {
-        ImageRequest.Builder(context)
-            .data(savedUri ?: remoteThumb)
-            .size(256, 256)
-            .diskCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
-            .memoryCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
-            .crossfade(120)
-            .build()
-    }
-    val activeProgress = listOfNotNull(jpgState, rawState)
-        .firstOrNull { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+enum class AlbumFilter {
+    ALL, DOWNLOADABLE, UNSUPPORTED;
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onOpenPreview,
-                onLongClick = { if (downloadable) onToggleSelect() },
-            ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (downloadable) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { onToggleSelect() },
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (savedUri != null || remoteThumb != null) {
-                    AsyncImage(
-                        model = thumbRequest,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text("无图", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val badge = when {
-                    item.hasRaw && item.hasJpg -> "JPG + RAW"
-                    item.hasRaw -> "RAW"
-                    else -> "JPG"
-                }
-                val statusText = buildString {
-                    append(badge)
-                    if (savedJpg) append(" · JPG已同步")
-                    if (savedRaw) append(" · RAW已同步")
-                }
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (activeProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { activeProgress.progressFraction() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            if (downloadable) {
-                OutlinedButton(onClick = onDownload) {
-                    Text(if (savedJpg || savedRaw) "重下" else "同步")
-                }
-            }
-        }
-    }
-}
-
-private fun DownloadState.progressFraction(): Float =
-    if (totalBytes > 0L) (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-
-@Composable
-private fun CameraPhotoPreviewDialog(
-    items: List<MediaItem>,
-    initialIndex: Int,
-    format: DownloadFormat,
-    savedUris: Map<String, Uri>,
-    isSaved: (String, DownloadFileType) -> Boolean,
-    downloadStates: Map<DownloadKey, DownloadState>,
-    onDownload: (MediaItem) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (items.isEmpty()) return
-    val pagerState = rememberPagerState(
-        initialPage = initialIndex.coerceIn(0, items.lastIndex),
-        pageCount = { items.size },
-    )
-    val item = items[pagerState.currentPage]
-    val context = LocalContext.current
-
-    var currentPageScale by remember(pagerState.currentPage) { mutableFloatStateOf(1f) }
-    val savedUri = savedUris[item.id]
-    val jpgState = downloadStates[DownloadKey(item.id, DownloadFileType.JPG)]
-    val rawState = downloadStates[DownloadKey(item.id, DownloadFileType.RW2)]
-    val activeProgress = listOfNotNull(jpgState, rawState)
-        .firstOrNull { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
-    val alreadySaved = isSaved(item.id, DownloadFileType.JPG) || isSaved(item.id, DownloadFileType.RW2)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = currentPageScale <= 1.05f,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val pageItem = items[page]
-                val pageSavedUri = savedUris[pageItem.id]
-                val largeUrl = pageSavedUri ?: pageItem.largeThumbnailUrl ?: pageItem.url.takeIf { it.isNotBlank() } ?: pageItem.thumbnailUrl
-                val thumbKey = if (pageSavedUri != null) "local_jpg_${pageItem.id}" else "cam_tn_${pageItem.id}"
-                val largeKey = if (pageSavedUri != null) "local_full_${pageItem.id}" else "cam_lrgtn_${pageItem.id}"
-
-                var scale by remember(pageItem.id) { mutableFloatStateOf(1f) }
-                var offset by remember(pageItem.id) { mutableStateOf(Offset.Zero) }
-                val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-                    val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
-                    scale = nextScale
-                    if (page == pagerState.currentPage) currentPageScale = nextScale
-                    offset = if (nextScale > 1f) offset + panChange else Offset.Zero
-                }
-
-                val largeRequest = remember(pageItem.id, largeUrl) {
-                    ImageRequest.Builder(context)
-                        .data(largeUrl)
-                        .placeholderMemoryCacheKey(thumbKey)
-                        .diskCacheKey(largeKey)
-                        .memoryCacheKey(largeKey)
-                        .crossfade(150)
-                        .build()
-                }
-
-                AsyncImage(
-                    model = largeRequest,
-                    contentDescription = pageItem.title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(pageItem.id) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (scale > 1.2f) {
-                                        scale = 1f
-                                        offset = Offset.Zero
-                                    } else {
-                                        scale = 2.5f
-                                    }
-                                    if (page == pagerState.currentPage) currentPageScale = scale
-                                },
-                            )
-                        }
-                        .transformable(transformState, enabled = scale > 1.05f)
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offset.x,
-                            translationY = offset.y,
-                        ),
-                )
-            }
-
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .align(Alignment.TopCenter),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text("关闭", color = Color.White)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${items.size} · ${if (savedUri != null) "本地原图" else "相机高清预览"} · 左右滑动切图",
-                        color = Color.LightGray,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                Spacer(Modifier.size(48.dp))
-            }
-
-            // Bottom bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 24.dp)
-                    .align(Alignment.BottomCenter),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (activeProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { activeProgress.progressFraction() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (item.isDownloadableFor(format)) {
-                    Button(onClick = { onDownload(item) }) {
-                        Text(if (alreadySaved) "已同步（重下）" else "同步此张")
-                    }
-                }
-            }
-        }
+    fun accepts(importable: Boolean) = when (this) {
+        ALL -> true
+        DOWNLOADABLE -> importable
+        UNSUPPORTED -> !importable
     }
 }

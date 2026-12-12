@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <application android:usesCleartextTraffic="true" android:label="${label}" android:allowBackup="false">
+    <application android:usesCleartextTraffic="true" android:label="${label}" android:allowBackup="false" android:fullBackupContent="false"
+        android:icon="@drawable/ic_camera_provider" android:dataExtractionRules="@xml/data_extraction_rules">
+        <meta-data android:name="camferry.experimental" android:value="${experimental}"/>
         <meta-data android:name="camferry.model" android:value="${model}"/>
         <meta-data android:name="camferry.label" android:value="${protocolLabel}"/>
         <meta-data android:name="camferry.defaultAddress" android:value="${defaultAddress}"/>
@@ -17,7 +19,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
-        <service android:name=".TransferService" android:exported="true"
+        <service android:name="dev.camferry.provider.TransferService" android:exported="true"
             android:permission="${host}.permission.CAMERA_PLUGIN">
             <intent-filter><action android:name="dev.camferry.TRANSFER"/></intent-filter>
         </service>

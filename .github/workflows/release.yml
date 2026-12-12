@@ -1,0 +1,115 @@
+name: CamFerry release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "正式版本号，例如 1.0.0"
+        required: true
+        type: string
+      publish:
+        description: "公开发布并更新稳定目录和官网（默认仅生成候选包）"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: camferry-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && github.repository == 'kitsch-9527/camferry'
+    uses: ./.github/workflows/check.yml
+  sign:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 35
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Sign and verify APKs
+        env:
+          CAMFERRY_JKS: ${{ secrets.CAMFERRY_JKS }}
+          CAMFERRY_CREDENTIALS: ${{ secrets.CAMFERRY_CREDENTIALS }}
+        run: python3 scripts/release.py build "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/v${{ inputs.version }}/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: inputs.publish
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: verified
+      - name: Publish checked files and update stable catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git ls-remote --tags origin > "$RUNNER_TEMP/tags"
+          if cut -f2 "$RUNNER_TEMP/tags" | grep -Fxq "refs/tags/$tag"; then exit 1; fi
+          (cd verified && sha256sum --check SHA256SUMS)
+          gh release create "$tag" verified/*.apk verified/SHA256SUMS \
+            --target "$GITHUB_SHA" --draft --title "影渡 CamFerry $VERSION" \
+            --notes "Android 8.0 起。只需下载 CamFerry-$VERSION.apk，在设置中按需安装随附插件。详见 [项目手册](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/project-guide.md)。" \
+            --generate-notes
+          mkdir readback
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.draft) | [.tag_name, .id] | @tsv' > "$RUNNER_TEMP/drafts"
+          draft_id=$(awk -v tag="$tag" '$1==tag {print $2}' "$RUNNER_TEMP/drafts")
+          [[ "$draft_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id/assets" > "$RUNNER_TEMP/assets"
+          for file in verified/*.apk verified/SHA256SUMS; do
+            name=$(basename "$file")
+            id=$(jq -r --arg name "$name" '.[] | select(.name==$name) | .id' "$RUNNER_TEMP/assets")
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api -H "Accept: application/octet-stream" \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "readback/$name"
+          done
+          cmp verified/SHA256SUMS readback/SHA256SUMS
+          (cd readback && sha256sum --check SHA256SUMS)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" \
+            -F draft=false -f make_latest=true --silent
+          mkdir public
+          for file in verified/*.apk verified/SHA256SUMS; do
+            name=$(basename "$file")
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name" -o "public/$name"
+            cmp "$file" "public/$name"
+          done
+          cp verified/index.json catalog/index.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add catalog/index.json
+          git commit -m "Publish CamFerry $tag stable catalog"
+          git push origin HEAD:main
+  website:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

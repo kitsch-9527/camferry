@@ -19,7 +19,8 @@
     </queries>
     <application
         android:name=".Gx85SyncApp"
-        android:allowBackup="false"
+        android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_launcher"
         android:label="${appLabel}"
         android:supportsRtl="true"

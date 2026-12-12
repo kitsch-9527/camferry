@@ -10,9 +10,9 @@ CamFerry 负责把相机里的照片经 Wi-Fi 导入手机。底座统一处理�
 flowchart LR
     UI[底座 app] --> M[ComponentManager]
     M --> G[GitHub 目录和 Releases]
-    UI --> B[CameraBridge]
-    UI --> P[ProviderAdapter]
-    B -->|IPC| X[gx85-provider]
+    UI --> B[SessionManager]
+    B --> P[ProviderAdapter]
+    P -->|IPC| X[gx85-provider]
     X --> L[lumix]
     L --> C[相机]
     P -->|IPC| D[Sony、ezShare 或 demo]
@@ -20,8 +20,8 @@ flowchart LR
     Q -->|通用资源| P
     Q --> J[ImportJournal]
     Q --> W[MediaStore 或文档树]
-    Q -->|GX85 原件| B
-    B -->|NetworkOriginal| C
+    P -->|可选直传| N[NetworkOriginal]
+    N --> C
     W --> R[LocalGalleryRepository]
     R --> A[离线相册]
 ```
@@ -30,11 +30,11 @@ flowchart LR
 | --- | --- |
 | 如何标识同一张照片的多个原件、重试和去重 | [数据模型与恢复](data-model.md) · [camera-core](../camera-core/src/main/kotlin/camferry) |
 | 如何实现协议、安装与更新 | [插件基座契约](host.md) · [最小示例](../examples/provider) |
-| 为什么 GX85 有单独的下载路径 | [GX85 插件](../plugins/gx85) · [LUMIX 协议](lumix.md) · [后台下载实测](gx85-notifications-2026-12-12.md) |
+| 如何准备直传原件 | [ProviderAdapter](../app/src/main/java/com/kitsch/gx85sync/platform/ProviderAdapter.kt) · [LUMIX 协议](lumix.md) |
 | 如何评估新设备 | [ezShare 模型评估](ezshare-compatibility.md) · [Sony 与平台规划](platform.md) |
 | 产品与官网如何演进 | [产品设计](app-redesign.md) · [早期提案与发布设想](https://github.com/kitsch-9527/camferry/blob/cd6bbfe/docs/camferry-architecture.md) |
 
-生产 app 依赖 camera-core，lumix 仅供 app 测试使用。GX85 插件单独依赖 lumix，提供相机握手、回放、DLNA 分页和资源解析。首页提供协议选择入口。GX85 的专用相册通过 CameraBridge 保留页码、预览和批量准备。Sony、ezShare 通过 ProviderAdapter 进入通用目录。三者统一提供 Session，下载队列按会话准备任务并按资源键读取。详见[协议验证与限制](protocol-validation.md)。
+基座通过 SessionManager 管理唯一的活动会话。所有插件共用 ProviderAdapter、MediaRepository 和 DownloadRepository。lumix 只由 GX85 插件及测试使用。媒体按资源角色和格式展示，目录和照片可以在同一页返回。
 
 ## 进程、依赖与状态所有权
 
@@ -54,11 +54,11 @@ flowchart LR
 
 1. ComponentManager 查询声明 `dev.camferry.CAMERA_PROVIDER` 的 Provider，检查签名、权限、包名和版本。插件元数据提供机型、显示名、地址类型和默认地址。
 2. SettingsStore 按插件包名和稳定机型 ID 读取覆盖值。插件升级不能因为显示名变更而丢失设置。当前每个 APK 声明一种机型，同型号多台机身没有独立的用户配置入口。
-3. GX85 进入专用握手和相册，通用插件经 ContentResolver 调用 connect、list、close，通过 openAssetFile 返回只读文件描述符。插件通讯细节与示例见[API 1](host.md)。
+3. 所有插件经 ContentResolver 调用 connect、list、close，通过 /asset 提供文件流。可选能力见[插件 API](plugin-api-v1.md)。
 4. [Session](../camera-core/src/main/kotlin/camferry/Camera.kt) 暴露来源、会话 ID、身份可信范围、目录分页、批量准备和资源流。游标绑定会话与目录。换机后必须重新枚举，不能把前一会话的令牌传给新插件。
 5. 释放连接时需要考虑仍在读取的任务。AppContainer 提供等待队列空闲再关闭会话的路径。进程退出后，恢复依赖持久化身份与重新连接。
 
-**已知耦合。** GX85 的界面、连接桥和原件读取仍有底座专用逻辑。新协议优先复用通用目录与文件描述符接口。若需要新的浏览能力，先给领域契约添加可选能力及降级行为，再评估是否提升插件 API。
+**协议边界。** 设备资料来自插件清单，连接授权由插件持有。所有插件统一使用媒体摘要命名、资源摘要登记任务。
 
 ## 一次导入如何完成
 

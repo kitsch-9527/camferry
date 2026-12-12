@@ -1,5 +1,6 @@
 package com.kitsch.gx85sync.data
 
+import androidx.core.net.toUri
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -35,7 +36,7 @@ class MediaStoreWriter(private val context: Context) {
         type: DownloadFileType = DownloadFileType.JPG,
         rawTreeUri: String? = null,
     ): PendingFile {
-        if (type == DownloadFileType.RW2 && !rawTreeUri.isNullOrBlank()) {
+        if (type.isRaw && !rawTreeUri.isNullOrBlank()) {
             val uri = createInDocumentTree(rawTreeUri, displayName)
             return PendingFile(uri = uri, isDocumentTree = true)
         }
@@ -64,7 +65,7 @@ class MediaStoreWriter(private val context: Context) {
                 nowSeconds = nowSeconds,
             )
         }.onFailure {
-            AppLog.w("MediaStore", "Images 表拒绝 RW2，回退到 Downloads: ${it.message}")
+            AppLog.w("MediaStore", "Images 表拒绝 RAW，回退到 Downloads: ${it.message}")
         }.getOrNull()
         if (imageUri != null) return PendingFile(uri = imageUri, isDocumentTree = false)
 
@@ -74,12 +75,12 @@ class MediaStoreWriter(private val context: Context) {
             mimeType = "application/octet-stream",
             relativePath = downloadsRelativePath,
             nowSeconds = nowSeconds,
-        ) ?: error("MediaStore RW2 insert 失败")
+        ) ?: error("MediaStore RAW insert 失败")
         return PendingFile(uri = downloadUri, isDocumentTree = false)
     }
 
     private fun createInDocumentTree(treeUriString: String, displayName: String): Uri {
-        val treeUri = Uri.parse(treeUriString)
+        val treeUri = treeUriString.toUri()
         val hasWritePermission = resolver.persistedUriPermissions.any { perm ->
             perm.uri == treeUri && perm.isWritePermission
         }
@@ -162,7 +163,7 @@ class MediaStoreWriter(private val context: Context) {
         }
 
     fun reclaim(job: camferry.ImportRecord) {
-        val uri = Uri.parse(job.pending)
+        val uri = job.pending.toUri()
         when {
             job.tree -> {
                 if (job.written < 0 && android.provider.DocumentsContract.isDocumentUri(context, uri)) {
@@ -200,21 +201,21 @@ class MediaStoreWriter(private val context: Context) {
         type: DownloadFileType = DownloadFileType.JPG,
         rawTreeUri: String? = null,
     ): Uri? {
-        if (type == DownloadFileType.RW2 && !rawTreeUri.isNullOrBlank()) {
+        if (type.isRaw && !rawTreeUri.isNullOrBlank()) {
             return findInDocumentTree(rawTreeUri, displayName)
         }
         if (Build.VERSION.SDK_INT < 29) {
             return legacy.files().firstOrNull { it.name.equals(displayName, true) }?.let(legacy::uri)
         }
         findInCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, displayName)?.let { return it }
-        if (type == DownloadFileType.RW2) {
+        if (type.isRaw) {
             return findInCollection(MediaStore.Downloads.EXTERNAL_CONTENT_URI, displayName)
         }
         return null
     }
 
     private fun findInDocumentTree(treeUriString: String, displayName: String): Uri? {
-        val treeUri = Uri.parse(treeUriString)
+        val treeUri = treeUriString.toUri()
         val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?: return null
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
@@ -313,16 +314,20 @@ class MediaStoreWriter(private val context: Context) {
         return runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 val exif = ExifInterface(input)
-                val raw = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
-                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
-                    ?: return@use null
-                val formatter = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
-                    timeZone = TimeZone.getDefault()
-                    isLenient = false
-                }
-                formatter.parse(raw)?.time
+                exif.captureTime()
             }
         }.getOrNull()
     }
 
+}
+
+internal fun ExifInterface.captureTime(): Long? {
+    val raw = getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        ?: getAttribute(ExifInterface.TAG_DATETIME)
+        ?: return null
+    val formatter = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
+        timeZone = TimeZone.getDefault()
+        isLenient = false
+    }
+    return formatter.parse(raw)?.time
 }
