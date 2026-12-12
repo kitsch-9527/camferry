@@ -106,6 +106,8 @@ summary{font-size:17px}footer{gap:12px}footer span{order:3;width:100%}
 dialog{padding:22px}
 }
 @media(max-width:360px){.hero .actions>*{width:100%}.phone{transform:scale(.94)}.scene{height:540px}}
+.plugin-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:24px;max-width:680px;margin:24px auto}
+.plugin-shots figure{margin:0}.plugin-shots img{display:block;width:100%;max-width:240px;height:auto;margin:auto;border-radius:12px}.plugin-shots figcaption{margin-top:10px;line-height:1.6}
 </style></head>
 <body>
 <header><a class="brand" href="#"><img src="images/mark.svg" alt="">影渡 <span>CamFerry</span></a>
@@ -140,6 +142,10 @@ dialog{padding:22px}
 </div></section>
 <section id="plugins"><h2>插件使用说明</h2>
 <p>先在手机安装影渡主程序。打开首页的「插件管理」，在「可离线安装」中点对应机型。插件随主程序提供，相机热点没有互联网时也能安装。</p>
+<div class="plugin-shots">
+<figure><a href="images/screenshots/connect.png"><img src="images/screenshots/connect.png" width="1080" height="2120" loading="lazy" alt="影渡首页，连接相机按钮下方是选择插件和插件管理"></a><figcaption><strong>打开插件管理</strong><br>在首页点「插件管理」，首次使用时从「可离线安装」中选择机型。</figcaption></figure>
+<figure><a href="images/screenshots/plugins.png"><img src="images/screenshots/plugins.png" width="1080" height="2120" loading="lazy" alt="已安装插件列表，GX85 显示当前使用和连接按钮，ez Share 显示选用按钮"></a><figcaption><strong>选用设备并连接</strong><br>安装后，点插件卡片上的「选用」。手机加入设备热点后，点「当前使用」卡片上的「连接」。</figcaption></figure>
+</div>
 <details open><summary>安装后如何连接？</summary><p>手机先加入相机或卡的 Wi-Fi。回到「插件管理」，在「已安装插件」里点机型下的「选用」，显示「当前使用」后点「连接」。手机询问是否允许影渡打开插件时，选择「仅本次允许」即可。</p></details>
 <details><summary>三种设备分别怎么用？</summary><ul><li><strong>Panasonic GX85</strong>：在机身 Wi-Fi 菜单选择「遥控拍摄与查看」，连接后按机身提示授权。在影渡选中照片，选「JPG+RAW」可同时保存 JPG 和 RW2。</li><li><strong>Sony α7S 一代</strong>：在机身选择「发送到智能手机」，再连接 Sony α7S 插件。选中 ARW 来源时，手机保存机身提供的 JPG。</li><li><strong>ez Share</strong>：给无线 SD 卡供电，手机加入卡的热点，选用 ezShare 并连接。进入卡内文件夹，按需要选择 JPG 或 ARW 原件。</li></ul></details>
 <details><summary>为什么系统要求允许安装应用？</summary><p>每个插件都是独立的 Android 应用。首次安装时点「去系统设置」，允许影渡安装应用，再返回影渡点「继续安装」。已安装的机型会出现在「已安装插件」中，可直接选用。</p></details>
