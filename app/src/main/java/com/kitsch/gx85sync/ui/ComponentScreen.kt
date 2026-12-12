@@ -1,0 +1,218 @@
+package com.kitsch.gx85sync.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import camferry.*
+import com.kitsch.gx85sync.core.AppContainer
+import com.kitsch.gx85sync.data.DownloadKey
+import com.kitsch.gx85sync.platform.*
+import kotlinx.coroutines.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ComponentScreen(container: AppContainer, back: () -> Unit) {
+    val manager = container.components
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val downloads = container.downloadRepository
+    val queue by downloads.queue.collectAsState()
+    val states by downloads.states.collectAsState()
+    var inventory by remember { mutableStateOf(manager.inventory()) }
+    var repo by remember { mutableStateOf(manager.repository) }
+    var automatic by remember { mutableStateOf(manager.automatic) }
+    var releases by remember { mutableStateOf(emptyList<Release>()) }
+    var staged by remember { mutableStateOf<Staged?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var session by remember { mutableStateOf<Session?>(null) }
+    var address by remember { mutableStateOf("") }
+    var page by remember { mutableStateOf<Page?>(null) }
+    var folder by remember { mutableStateOf("") }
+    val blocked = loading || queue.running || queue.remaining > 0
+
+    fun perform(action: suspend () -> Unit) {
+        if (loading) return
+        loading = true
+        message = ""
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message ?: "操作失败，请重试"
+            } finally {
+                loading = false
+            }
+        }
+    }
+    fun refresh(force: Boolean) = perform {
+        releases = withContext(Dispatchers.IO) { manager.catalog(repo.trim(), force) }
+        if (releases.isEmpty()) message = "目录中暂时没有组件"
+    }
+    fun browse(active: Session, path: String, cursor: Cursor? = null) = perform {
+        page = withContext(Dispatchers.IO) { active.list(path, cursor, 30) }
+        folder = path
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) perform {
+            staged = withContext(Dispatchers.IO) {
+                requireNotNull(context.contentResolver.openInputStream(uri)).use { manager.stage(it) }
+            }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        message = if (it) "已授权，请再次点击导入" else "保存照片需要存储权限"
+    }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                inventory = manager.inventory()
+                staged?.let { if (inventory.plan(it.component) == Decision.CURRENT) {
+                    it.file.delete()
+                    staged = null
+                    message = "安装完成"
+                } }
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            session?.let { active -> container.releaseAfterTransfers(active) }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (repo.isNotBlank()) refresh(false)
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("应用与协议") }, navigationIcon = {
+            TextButton(onClick = back) { Text("返回") }
+        })
+    }) { insets ->
+        Column(Modifier.padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (message.isNotBlank()) Text(message)
+            val active = session
+            if (active != null) {
+                Text(active.source.adapter, style = MaterialTheme.typography.titleMedium)
+                Row {
+                    TextButton(onClick = { browse(active, "") }, enabled = !blocked) { Text("根目录") }
+                    TextButton(enabled = !blocked, onClick = {
+                        container.releaseAfterTransfers(active)
+                        session = null
+                        page = null
+                    }) { Text("断开") }
+                }
+                page?.folders?.forEach { entry ->
+                    OutlinedButton(onClick = { browse(active, entry.id) }, enabled = !blocked) { Text(entry.title) }
+                }
+                page?.media?.forEach { item ->
+                    Text(item.title)
+                    val originals = item.originals(setOf("JPG", "RW2"))
+                    if (originals.isEmpty()) Text("暂无可导入的原件")
+                    originals.forEach { asset ->
+                        val state = states[DownloadKey(asset.key.digest(),
+                            com.kitsch.gx85sync.protocol.DownloadFileType.valueOf(asset.deliveredFormat))]
+                        Button(enabled = !blocked, onClick = {
+                            if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(
+                                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                                permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else downloads.enqueue(active, asset)
+                        }) { Text("导入 ${asset.deliveredFormat}") }
+                        state?.let { Text(it.error ?: if (it.uri != null) "已保存" else "正在导入") }
+                    }
+                }
+                page?.next?.let { next ->
+                    Button(enabled = !blocked, onClick = { browse(active, folder, next) }) { Text("下一页") }
+                }
+                return@Column
+            }
+
+            Text("CamFerry · 构建 ${inventory.host.version}", style = MaterialTheme.typography.titleLarge)
+            Text("内置协议　LUMIX GX85")
+            val plugins = inventory.installed.values.filterNot { it.isHost }
+            if (plugins.isNotEmpty()) {
+                OutlinedTextField(address, { address = it }, label = { Text("相机地址（可选）") })
+            }
+            plugins.forEach { plugin ->
+                val id = plugin.packageId
+                val enabled = id !in inventory.disabled
+                Text("${id.removePrefix(PREFIX)} · 构建 ${plugin.version}")
+                Row {
+                    Button(enabled = !blocked && inventory.enabled(id), onClick = {
+                        perform {
+                            val remote = ProviderAdapter(id, context.contentResolver, manager)
+                            val connected = withContext(Dispatchers.IO) { remote.connect(address) }
+                            session = connected
+                            folder = ""
+                            page = withContext(Dispatchers.IO) { connected.list("", null, 30) }
+                        }
+                    }) { Text("连接") }
+                    TextButton(enabled = !blocked, onClick = {
+                        manager.enable(id, !enabled)
+                        inventory = manager.inventory()
+                    }) { Text(if (enabled) "停用" else "启用") }
+                    TextButton(enabled = !blocked, onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$id")))
+                    }) { Text("系统管理") }
+                }
+            }
+            HorizontalDivider()
+            Text("更新来源", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(repo, { repo = it; releases = emptyList() }, singleLine = true,
+                label = { Text("GitHub 用户名/仓库名") }, enabled = !loading)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("打开此页时每天检查一次", Modifier.weight(1f))
+                Switch(automatic, { automatic = it; manager.automatic(it) })
+            }
+            Row {
+                Button(enabled = !blocked && repo.isNotBlank(), onClick = { refresh(true) }) { Text("检查更新") }
+                TextButton(enabled = !blocked, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择本地 APK") }
+            }
+            releases.forEach { release ->
+                val decision = inventory.plan(release.component)
+                Text("${release.component.packageId} · ${release.component.version}")
+                Button(enabled = !blocked && decision in ComponentManager.installable, onClick = {
+                    perform { staged = withContext(Dispatchers.IO) { manager.download(release) } }
+                }) { Text(decision.title) }
+            }
+            staged?.let { apk ->
+                val decision = inventory.plan(apk.component)
+                AlertDialog(onDismissRequest = { staged = null; apk.file.delete() },
+                    title = { Text(decision.title) },
+                    text = { Text("${apk.component.packageId}\n构建 ${apk.component.version}\n${message}") },
+                    confirmButton = {
+                        Button(enabled = !blocked && decision in ComponentManager.installable, onClick = {
+                            perform {
+                                if (!context.packageManager.canRequestPackageInstalls()) {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:${context.packageName}")))
+                                } else context.startActivity(manager.installIntent(apk, downloads.busy))
+                            }
+                        }) { Text("继续安装") }
+                    }, dismissButton = {
+                        TextButton(onClick = { staged = null; apk.file.delete() }) { Text("关闭") }
+                    })
+            }
+        }
+    }
+}

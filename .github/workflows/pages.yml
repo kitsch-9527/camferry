@@ -1,0 +1,46 @@
+name: Website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare public links
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          page = Path("site/index.html")
+          html = page.read_text()
+          repo = os.environ["REPO_URL"]
+          html = html.replace("../examples/gx85/README.md", repo + "/tree/main/examples/gx85")
+          html = html.replace('../dist/GX85Sync-0.1.2-release.apk" download>下载 APK', repo + '/releases">查看发布记录')
+          html = html.replace("当前可用的是 GX85 Sync 0.1.2，适用于 Android 8.0 及以上。", "安装包及支持范围以 GitHub 发布记录为准。")
+          html = html.replace("当前版本 0.1.2　·　Android 8.0 及以上", "设计预览　·　版本信息见 GitHub Releases")
+          html = html.replace("下载 APK ↓", "查看版本 ↗").replace("下载 Android 版", "Android 版本")
+          assert "../" not in html
+          page.write_text(html)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

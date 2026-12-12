@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="images/mark.svg">
+<title>CamFerry · 相机摆渡</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf9f5;color:#192b27;font:16px/1.65 "PingFang SC",sans-serif}
+main,header,footer{width:min(1160px,90%);margin:auto}
+header,nav,.brand,.actions,.row,footer{display:flex;align-items:center;gap:24px}
+header,footer,.row{justify-content:space-between}
+header{height:94px}
+a{color:inherit;text-decoration:none}
+nav{font-size:15px;gap:38px}
+nav a:hover,footer a:hover{color:#c84a20}
+.brand{font:bold 26px Arial;letter-spacing:-1px;gap:11px}
+.brand img{width:40px}
+button,.button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:none;border-radius:40px;background:#173b31;color:white;font:600 16px sans-serif;padding:17px 26px;cursor:pointer}
+button:hover,.button:hover{filter:brightness(1.2)}
+header button{padding:12px 21px;font-size:14px}
+.hero{display:grid;grid-template-columns:48% 52%;align-items:center;padding:36px 0 84px}
+h1{font-size:clamp(46px,5.3vw,78px);line-height:1.19;letter-spacing:-.055em;margin:23px 0}
+em{font-style:normal;color:#db5225}
+p{color:#53645e;font-size:18px;margin:0 0 32px}
+.eyebrow{font:600 13px Arial;letter-spacing:2px;color:#466c5d}
+.actions{gap:14px}
+.secondary{background:transparent;border:1px solid #b7c0b9;color:inherit}
+.secondary:hover{background:#e7ede8}
+small{display:block;margin-top:17px;color:#62736d}
+.scene{position:relative;height:590px;background:linear-gradient(#15332b0a,#15332b30),url(images/0.jpg) center/cover;border-radius:30px;display:grid;place-items:center;overflow:hidden}
+.phone{width:264px;height:538px;border-radius:39px;background:#f9faf9;border:7px solid #121716;box-shadow:0 0 0 2px #848987,0 24px 45px #001e1ba6;position:relative;overflow:hidden;color:#142823;font-size:12px}
+.status{font:bold 11px Arial;padding:11px 19px}
+.status:after{content:"";width:10px;height:10px;border-radius:50%;background:#18201e;position:absolute;left:48%}
+.device{padding:10px 13px;font-size:17px;font-weight:bold}
+.connected{font-size:10px;color:#176846;background:#dcefe4;padding:3px 8px;border-radius:15px}
+.date{padding:7px 13px 10px;font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.grid label{position:relative;cursor:pointer}
+.grid img{display:block;width:100%;height:84px;object-fit:cover}
+input{appearance:none;position:absolute;right:3px;top:3px;border:1.5px solid white;width:17px;height:17px;border-radius:50%;background:#0002;cursor:pointer}
+input:checked{background:#1a624a;color:white}
+input:checked:after{content:'✓';display:grid;place-items:center;font:12px Arial}
+.phone button{position:absolute;bottom:18px;left:5%;width:90%;font-size:13px;padding:13px}
+.phone:after{content:"";position:absolute;width:78px;height:3px;background:#222;bottom:6px;left:35%;border-radius:5px}
+section:not(.hero),footer{padding:55px 0;border-top:1px solid #d9dfd9}
+h2{font-size:36px;line-height:1.3;letter-spacing:-1px;margin:0 0 28px}
+.model{background:#e6ede6;border-radius:20px;padding:30px;flex-wrap:wrap}
+.model strong{font:600 23px Arial}
+.model small{margin:4px 0 0}
+details{padding:20px 0;border-bottom:1px solid #ddd}
+summary{font-size:19px;font-weight:600;cursor:pointer}
+details p{margin:15px 0 0;font-size:16px}
+dialog{border:none;border-radius:24px;padding:32px;width:min(440px,92%);color:inherit}
+dialog::backdrop{background:#10292088}
+dialog p{font-size:16px}
+footer{font-size:14px}
+@media(max-width:900px){
+.hero{grid-template-columns:1fr;text-align:center;gap:40px}
+.actions{justify-content:center}
+nav{display:none}
+.scene{height:580px}
+header{height:76px}
+.brand{font-size:22px}
+.actions>*{padding:15px 18px;font-size:14px}
+p{font-size:16px}
+h1{font-size:clamp(40px,10vw,60px)}
+footer{flex-wrap:wrap}
+}
+.sony{margin-top:14px;background:#f1ede4}
+.sony b{color:#925222}
+#protocol{padding:0 20px 16px;background:#f1ede4;border-radius:0 0 20px 20px;border:0}
+#protocol summary{font-size:15px}
+.sony{border-radius:20px 20px 0 0}
+@media(max-width:600px){.model{gap:12px;padding:21px}.model strong{font-size:19px}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="#"><img src="images/mark.svg" alt="">CamFerry</a>
+<nav><a href="#cameras">兼容机型</a><a href="#guide">使用帮助</a><a href="#contribute">参与贡献</a></nav>
+<button onclick="downloadBox.showModal()">下载 APK ↓</button></header>
+<main>
+<section class="hero">
+<div>
+<div class="eyebrow">CAMFERRY　/　相机摆渡</div>
+<h1>相机里的原片，<br><em>轻松到手机。</em></h1>
+<p>用 Wi-Fi 直连相机，挑选喜欢的照片。<br>把 JPG 和 RAW 原件直接保存到 Android 手机。</p>
+<div class="actions"><button onclick="downloadBox.showModal()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>下载 Android 版</button><a class="button secondary" href="#cameras">查看兼容机型</a></div>
+<small>当前版本 0.1.2　·　Android 8.0 及以上</small>
+</div>
+<div class="scene" aria-label="新版选片交互演示">
+<div class="phone">
+<div class="status row">9:41 <span>▴▴▴　▰</span></div>
+<div class="device row">LUMIX GX85 <span class="connected">● 已连接</span></div>
+<div class="date row">10 月 18 日 <span>12 张照片</span></div>
+<div class="grid"></div><button id="transfer"></button>
+</div></div>
+</section>
+<section id="cameras"><h2>兼容机型</h2>
+<div class="model row"><div><strong>Panasonic LUMIX GX85</strong><small>DMC-GX85　·　固件 1.30</small></div><span>Wi-Fi 直连　 /　 JPG + RW2</span><b>✓ 真机已验证</b></div>
+<div class="model row sony"><div><strong>Sony α7S</strong><small>ILCE-7S　·　第一代</small></div><span>手机选片与相机选片</span><b>待适配 · 暂无下载</b></div>
+<details id="protocol"><summary>如何添加索尼相机？</summary>
+<p>计划在「相机 → 添加相机」里搜索 ILCE-7S。等协议包发布后，先用有互联网的网络下载安装，再连接相机热点。相机上选择「发送到智能手机」。此模式会将 RAW 转为 JPEG。</p>
+<a href="https://helpguide.sony.net/ilc/1420/v1/en/contents/TP0000301907.html">查看索尼说明 ↗</a></details>
+</section>
+<section id="guide"><h2>使用帮助</h2>
+<details open><summary>第一次怎样连接相机？</summary><p>在 GX85 上打开 Wi-Fi，选择「遥控拍摄与查看」。手机加入 GX85 热点后，打开应用，点击「检测相机」，再到相机上按 OK 允许连接。</p></details>
+<details><summary>手机提示 Wi-Fi 无法上网怎么办？</summary><p>相机热点用于本地传输。选择保持连接，等导入结束后再切回日常网络。</p></details>
+<details><summary>原片保存在手机哪里？</summary><p>当前版本默认保存到 Pictures/GX85Sync。RW2 可在设置里单独选择文件夹。部分手机相册只显示 JPG，可通过文件管理器查看 RAW。</p></details>
+</section>
+<section id="contribute"><h2>让更多相机加入</h2><p>欢迎用你的相机验证连接、缩略图和原片导入。请记录机型、固件版本和各项测试结果。<br>开发者可以从 GX85 协议样例开始，了解如何为新机型编写适配器。</p>
+<a class="button secondary" href="../examples/gx85/README.md">查看 GX85 样例 ↗</a></section>
+</main>
+<footer><b>CamFerry　相机摆渡</b><span>新版界面演示 · 示例摄影来自 Unsplash</span><a href="#">回到顶部 ↑</a></footer>
+<dialog id="downloadBox"><h2>下载 Android 版</h2><p>当前可用的是 GX85 Sync 0.1.2，适用于 Android 8.0 及以上。页面展示的是 CamFerry 新版设计预览。</p><div class="actions"><a class="button" href="../dist/GX85Sync-0.1.2-release.apk" download>下载 APK</a><button class="secondary" onclick="downloadBox.close()">关闭</button></div></dialog>
+<script>
+const grid = document.querySelector('.grid')
+const transfer = document.querySelector('#transfer')
+const photos = [1,0,3,5,4,6,7,8,2,9,0,1]
+grid.innerHTML = photos.map((id,index)=>`<label><img src="images/${id}.jpg" alt=""><input type="checkbox" aria-label="选择照片 ${index+1}" ${[1,3,8].includes(index)?'checked':''}></label>`).join('')
+function refresh(){
+  const count = grid.querySelectorAll(':checked').length
+  transfer.disabled = !count
+  transfer.textContent = count ? '导入 '+count+' 张照片' : '请选择照片'
+}
+grid.onchange = refresh
+transfer.onclick = ()=>{
+  transfer.textContent = '✓ 模拟导入完成'
+  setTimeout(refresh,1800)
+}
+refresh()
+</script>
+</body></html>

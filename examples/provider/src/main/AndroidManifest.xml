@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="CamFerry 测试协议" android:allowBackup="false">
+        <meta-data android:name="camferry.minApi" android:value="1"/>
+        <meta-data android:name="camferry.maxApi" android:value="1"/>
+        <meta-data android:name="camferry.minHost" android:value="4"/>
+        <provider android:name=".SampleProvider" android:authorities="${applicationId}"
+            android:permission="com.kitsch.gx85sync.permission.CAMERA_PLUGIN" android:exported="true">
+            <intent-filter><action android:name="dev.camferry.CAMERA_PROVIDER"/></intent-filter>
+        </provider>
+    </application>
+</manifest>
