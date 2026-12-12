@@ -1,6 +1,6 @@
 # 影渡 · CamFerry
 
-[官方网站](https://kitsch-9527.github.io/camferry/) · [下载 Android 1.0.0](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.0)
+[官方网站](https://kitsch-9527.github.io/camferry/) · [下载 Android 1.0.0](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.0) · [☕ 请我喝杯咖啡](#support)
 
 Android 8.0 起可用的 Wi-Fi 照片导入工具。1.0.0 已在 Panasonic GX85、Sony α7S 一代和 ez Share 实体卡上完成导入与离线查看测试。[实机验收记录](docs/release-device-check.md) · [官网插件使用说明](https://kitsch-9527.github.io/camferry/#plugins)
 
@@ -56,3 +56,12 @@ python3 scripts/release.py build 1.0.0
 | site | 官网预览 |
 
 参阅[架构总览](docs/camferry-architecture.md)、[数据模型与导入恢复](docs/data-model.md)、[插件接入与更新](docs/host.md)、[GX85 协议说明](docs/lumix.md)、[ezShare 评估](docs/ezshare-compatibility.md)。[平台规划](docs/platform.md)包含后续目标，已实现的功能以接入文档为准。
+
+<a id="support"></a>
+## ☕ 请我喝杯咖啡
+
+如果影渡让你传照片更方便，欢迎用微信扫码请我喝杯咖啡，支持后续开发和更多机型适配。赞赏完全自愿，不影响任何功能。
+
+<a href="site/images/wechat-support.png"><img src="site/images/wechat-support.png" width="320" alt="影渡作者的微信赞赏码，点击查看原图"></a>
+
+手机上可保存图片，再用微信「扫一扫」从相册识别。感谢你的支持！
