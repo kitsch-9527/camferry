@@ -7,7 +7,6 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.net.wifi.WifiManager
 import android.provider.Settings
 import com.kitsch.gx85sync.core.AppLog
 import com.kitsch.gx85sync.core.HostDefaults
@@ -18,8 +17,6 @@ import java.net.Inet4Address
 
 data class CameraNetworkState(
     val connected: Boolean = false,
-    val ssid: String? = null,
-    val bssid: String? = null,
     val phoneIp: String? = null,
     val cameraIp: String = HostDefaults.CAMERA_IP,
     val interfaceName: String? = null,
@@ -30,7 +27,6 @@ class CameraNetworkMonitor(context: Context) {
     private val appContext = context.applicationContext
     private val connectivityManager =
         appContext.getSystemService(ConnectivityManager::class.java)
-    private val wifiManager = appContext.getSystemService(WifiManager::class.java)
     private val _state = MutableStateFlow(CameraNetworkState())
     val state: StateFlow<CameraNetworkState> = _state.asStateFlow()
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -45,16 +41,8 @@ class CameraNetworkMonitor(context: Context) {
             ?.firstOrNull { it.address is Inet4Address }
             ?.address
             ?.hostAddress
-        val wifiInfo = runCatching { wifiManager.connectionInfo }.getOrNull()
-        val ssid = wifiInfo?.ssid
-            ?.trim('"')
-            ?.takeIf { it.isNotBlank() && it != "<unknown ssid>" && it != "0x" }
-        val bssid = wifiInfo?.bssid
-            ?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
         val newState = CameraNetworkState(
             connected = network != null,
-            ssid = ssid.takeIf { network != null },
-            bssid = bssid,
             phoneIp = phoneIp,
             cameraIp = cameraIp,
             interfaceName = linkProperties?.interfaceName,
@@ -63,7 +51,7 @@ class CameraNetworkMonitor(context: Context) {
         _state.value = newState
         AppLog.d(
             "Network",
-            "connected=${newState.connected} ssid=$ssid phoneIp=$phoneIp camera=$cameraIp bssid=$bssid",
+            "connected=${newState.connected} phoneIp=$phoneIp camera=$cameraIp",
         )
         return newState
     }
@@ -126,7 +114,4 @@ class CameraNetworkMonitor(context: Context) {
         runCatching { appContext.startActivity(intent) }
             .onFailure { AppLog.w("Network", "打开 Wi-Fi 设置失败: ${it.message}") }
     }
-
-    fun isWifiEnabled(): Boolean =
-        runCatching { wifiManager.isWifiEnabled }.getOrDefault(false)
 }

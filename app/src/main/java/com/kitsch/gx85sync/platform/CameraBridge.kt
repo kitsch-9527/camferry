@@ -16,10 +16,12 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** Paged camera capability layered on the same connect/list/asset contract as ProviderAdapter. */
-class CameraBridge(private val context: Context, private val components: ComponentManager, private val settings: SettingsStore) {
+class CameraBridge(private val context: Context, private val components: ComponentManager, private val settings: SettingsStore,
+                   private val network: com.kitsch.gx85sync.net.CameraNetworkMonitor) {
     private val resolver = context.contentResolver
     private val base = Uri.Builder().scheme("content").authority(CAMERA_PLUGIN).build()
     private val lock = Mutex()
+    private var direct = false
     private var token = ""
     @Volatile var source: Source? = null
         private set
@@ -52,6 +54,7 @@ class CameraBridge(private val context: Context, private val components: Compone
                     putBoolean("official",official)
                     putString("uuid",uuid)
                 })
+                direct = response.optBoolean("networkTransfer")
                 token = response.getString("session")
                 val identity = Source(CAMERA_PLUGIN,response.getString("device"),response.getString("storage"))
                 val info = CameraInfo("","",ip,response.optString("name"),response.optString("model"),
@@ -107,6 +110,19 @@ class CameraBridge(private val context: Context, private val components: Compone
     suspend fun open(key: ResourceKey): Transfer = withContext(Dispatchers.IO) {
         lock.withLock {
             check(source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
+            if (direct) {
+                val link = network.state.value
+                val spec = request("original", Bundle().apply {
+                    putString("id",key.objectId)
+                    putString("generation",key.generation)
+                    putString("variant",key.variant)
+                })
+                val wifi = requireNotNull(link.network)
+                check(link.cameraIp == camera.value?.host && network.state.value.network == wifi)
+                return@withLock NetworkOriginal.open(wifi.socketFactory, link.cameraIp,
+                    spec.getString("url"), spec.getString("agent"), spec.getString("lengthHeader"),
+                    spec.getString("dateHeader"))
+            }
             val stream = BoundTransfer(context, CAMERA_PLUGIN).open {
                 requireNotNull(resolver.openFileDescriptor(uri(key.objectId,key.generation,key.variant),"r"))
             }

@@ -17,7 +17,7 @@ class AppContainer(context: Context) {
     val networkMonitor = CameraNetworkMonitor(appContext)
     val mediaStore = MediaStoreWriter(appContext)
     val localGalleryRepository = LocalGalleryRepository(appContext)
-    val cameraRepository = com.kitsch.gx85sync.platform.CameraBridge(appContext, components, settingsStore)
+    val cameraRepository = com.kitsch.gx85sync.platform.CameraBridge(appContext, components, settingsStore, networkMonitor)
     fun source() = cameraRepository.source
 
     val downloadRepository = DownloadRepository(

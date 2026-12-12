@@ -96,6 +96,7 @@ fun AlbumScreen(
     viewModel: AlbumViewModel = viewModel(factory = AppViewModelFactory(container)),
 ) {
     val context = LocalContext.current
+    val download = com.kitsch.gx85sync.ui.rememberDownloadAction()
     val state by viewModel.state.collectAsState()
     val camera by container.cameraRepository.camera.collectAsState()
     val queueProgress by container.downloadRepository.queue.collectAsState()
@@ -181,7 +182,7 @@ fun AlbumScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = viewModel::clearSelection) { Text("清空") }
-                            Button(onClick = viewModel::downloadSelected) { Text("同步选中") }
+                            Button(onClick = { download { viewModel.downloadSelected() } }) { Text("同步选中") }
                         }
                     }
                     if (state.totalMatches > 0) {
@@ -425,7 +426,7 @@ fun AlbumScreen(
                                 rawState = state.downloadStates[DownloadKey(item.id, DownloadFileType.RW2)],
                                 onOpenPreview = { viewModel.openPreview(item) },
                                 onToggleSelect = { viewModel.toggleSelected(item.id) },
-                                onDownload = { viewModel.downloadOne(item) },
+                                onDownload = { download { viewModel.downloadOne(item) } },
                             )
                         }
                     }
@@ -444,7 +445,7 @@ fun AlbumScreen(
             savedUris = state.savedUris,
             isSaved = { id, type -> state.isSaved(id, type) },
             downloadStates = state.downloadStates,
-            onDownload = viewModel::downloadOne,
+            onDownload = { item -> download { viewModel.downloadOne(item) } },
             onDismiss = viewModel::closePreview,
         )
     }

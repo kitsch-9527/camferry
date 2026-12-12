@@ -20,6 +20,9 @@ import com.kitsch.gx85sync.data.DownloadRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import com.kitsch.gx85sync.data.DownloadStatus
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
@@ -28,6 +31,8 @@ import kotlinx.coroutines.withContext
 
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var previous = emptyMap<com.kitsch.gx85sync.data.DownloadKey, com.kitsch.gx85sync.data.DownloadState>()
+    private var latestStart = 0
     private var notificationJob: Job? = null
 
     private val repository: DownloadRepository
@@ -39,21 +44,31 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStart = startId
         startForegroundCompat(buildNotification(repository.queue.value))
         if (notificationJob == null) {
+            previous = repository.states.value.filterValues { it.status == DownloadStatus.SAVED || it.status == DownloadStatus.FAILED }
             notificationJob = scope.launch {
                 repository.queue.collect { progress ->
-                    updateNotification(progress)
+                    if (progress.running) {
+                        updateNotification(progress)
+                        delay(500)
+                    }
                 }
             }
         }
         scope.launch {
-                repository.processQueue()
-                withContext(Dispatchers.Main) {
-                    if (!stopSelfResult(startId)) return@withContext
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    postCompletionNotification()
-                }
+            repository.processQueue()
+            withContext(Dispatchers.Main) {
+                if (latestStart != startId || repository.busy) return@withContext
+                val notifier = notificationJob
+                notificationJob = null
+                notifier?.cancelAndJoin()
+                if (latestStart != startId) return@withContext
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                postCompletionNotification()
+                stopSelfResult(startId)
+            }
         }
         return START_NOT_STICKY
     }
@@ -91,31 +106,14 @@ class DownloadService : Service() {
     }
 
     private fun buildNotification(progress: QueueProgress): Notification {
-        val percent = if (progress.currentTotal > 0) {
-            ((progress.currentBytes * 100) / progress.currentTotal).coerceIn(0, 100).toInt()
-        } else {
-            -1
-        }
-        val title = if (progress.running) {
-            val current = progress.currentTitle ?: "照片"
-            val pctText = if (percent >= 0) " $percent%" else ""
-            val mbText = if (progress.currentTotal > 0) {
-                String.format(
-                    java.util.Locale.US,
-                    " (%.1f/%.1f MB)",
-                    progress.currentBytes / (1024.0 * 1024.0),
-                    progress.currentTotal / (1024.0 * 1024.0),
-                )
-            } else {
-                ""
-            }
-            "正在同步 ${current}${pctText}${mbText} · 剩余 ${progress.remaining}"
-        } else {
-            "准备下载照片"
-        }
+        val percent = progress.percent()
+        val title = progress.notificationText()
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("CamFerry 同步中")
+            .setContentTitle("CamFerry · 正在同步" + if (progress.remaining > 1) " · 剩余 ${progress.remaining} 个文件" else "")
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setSilent(true)
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -123,13 +121,13 @@ class DownloadService : Service() {
         if (percent >= 0) {
             builder.setProgress(100, percent, false)
         } else {
-            builder.setProgress(0, 0, progress.running)
+            builder.setProgress(0, 0, true)
         }
         return builder.build()
     }
 
     private fun postCompletionNotification() {
-        val states = repository.states.value
+        val states = repository.states.value.filter { (key, state) -> previous[key] !== state }
         val savedCount = states.values.count { it.status == com.kitsch.gx85sync.data.DownloadStatus.SAVED }
         val failedCount = states.values.count { it.status == com.kitsch.gx85sync.data.DownloadStatus.FAILED }
         val text = when {

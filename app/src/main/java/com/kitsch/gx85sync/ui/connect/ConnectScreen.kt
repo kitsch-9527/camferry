@@ -10,11 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import camferry.Decision
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -67,13 +64,6 @@ fun ConnectScreen(
     val state by viewModel.state.collectAsState()
     val logs by AppLog.lines.collectAsState()
     val context = LocalContext.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
-    LaunchedEffect(Unit) {
-        requestOptionalPermissions(context, permissionLauncher)
-    }
-
     val activation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.refresh()
     }
@@ -173,7 +163,7 @@ fun ConnectScreen(
                         else -> "未连接"
                     }
                     InfoRow("状态", status)
-                    InfoRow("Wi-Fi", state.network.ssid ?: if (state.network.connected) "已连接（名称不可用）" else "未连接相机网络")
+                    InfoRow("Wi-Fi", if (state.network.connected) "已连接相机网络" else "未连接相机网络")
                     InfoRow("手机 IP", state.network.phoneIp ?: "-")
                     InfoRow("相机 IP", state.cameraIp)
                     InfoRow("相机型号", state.camera?.displayName ?: "-")
@@ -336,26 +326,5 @@ private fun SessionCard(
                 }
             }
         }
-    }
-}
-
-private fun requestOptionalPermissions(
-    context: Context,
-    launcher: ActivityResultLauncher<Array<String>>,
-) {
-    val permissions = buildList {
-        if (Build.VERSION.SDK_INT >= 33) {
-            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            add(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-    }
-    if (permissions.any {
-            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-        }
-    ) {
-        launcher.launch(permissions.toTypedArray())
     }
 }

@@ -53,6 +53,17 @@ class GxProvider : ContentProvider() {
                 check(token.isNotEmpty() && token == args.getString("session")) { "相机会话已失效，请重新连接" }
                 when (method) {
                     "list" -> list(args)
+                    "original" -> {
+                        val id = requireNotNull(args.getString("id"))
+                        if (id !in items) engine.browseAll().items.forEach { items[it.id] = it }
+                        val item = requireNotNull(items[id]) { "相机文件已移除" }
+                        require(item.generation == args.getString("generation"))
+                        val type = DownloadFileType.valueOf(requireNotNull(args.getString("variant")))
+                        val url = requireNotNull(item.urlFor(type))
+                        require(Uri.parse(url).host == engine.camera.value?.host)
+                        JSONObject().put("url",url).put("agent",Http.UA_DOWNLOAD)
+                            .put("lengthHeader","X-FILE_SIZE").put("dateHeader","X-REC_DATE_TIME")
+                    }
                     "probe" -> JSONObject().put("total",engine.probeTotalMatches())
                     "close" -> {
                         closeCamera()
@@ -94,6 +105,7 @@ class GxProvider : ContentProvider() {
             return JSONObject().put("session",token).put("device",device).put("storage","card")
                 .put("name",camera.friendlyName).put("model",camera.displayName)
                 .put("firmware",camera.firmware).put("category",camera.camCategory)
+                .put("networkTransfer",true)
                 .put("official",engine.session.value.phase == SessionPhase.READY)
         } catch (e: Exception) {
             closeCamera()

@@ -32,6 +32,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val download = rememberDownloadAction()
     val downloads = container.downloadRepository
     val queue by downloads.queue.collectAsState()
     val states by downloads.states.collectAsState()
@@ -153,7 +154,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                             if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(
                                     Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                                 permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else downloads.enqueue(active, asset)
+                            } else download { downloads.enqueue(active, asset) }
                         }) { Text("导入 ${asset.deliveredFormat}") }
                         state?.let { Text(it.error ?: if (it.uri != null) "已保存" else "正在导入") }
                     }
