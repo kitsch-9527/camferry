@@ -42,7 +42,7 @@ import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.core.AppLog
 import com.kitsch.gx85sync.data.SettingsStore
 import com.kitsch.gx85sync.protocol.DownloadFormat
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,7 +54,7 @@ fun SettingsScreen(
     onComponents: () -> Unit,
 ) {
     val context = LocalContext.current
-    val savedIp by container.settingsStore.cameraIp.collectAsState(initial = Gx85Defaults.CAMERA_IP)
+    val savedIp by container.settingsStore.cameraIp.collectAsState(initial = HostDefaults.CAMERA_IP)
     val useAccCtrl by container.settingsStore.useAccCtrl.collectAsState(initial = true)
     val downloadFormat by container.settingsStore.downloadFormat.collectAsState(initial = DownloadFormat.JPG)
     val rawTreeUri by container.settingsStore.rawTreeUri.collectAsState(initial = null)
@@ -145,7 +145,7 @@ fun SettingsScreen(
                             Text("保存并返回")
                         }
                         OutlinedButton(
-                            onClick = { ip = Gx85Defaults.CAMERA_IP },
+                            onClick = { ip = HostDefaults.CAMERA_IP },
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("恢复默认")

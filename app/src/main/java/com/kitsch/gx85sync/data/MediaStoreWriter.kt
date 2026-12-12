@@ -12,7 +12,7 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.kitsch.gx85sync.core.AppLog
 import com.kitsch.gx85sync.protocol.DownloadFileType
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -27,8 +27,8 @@ data class PendingFile(
 class MediaStoreWriter(private val context: Context) {
     private val legacy by lazy { LegacyPictures(context) }
     private val resolver = context.contentResolver
-    private val picturesRelativePath = "${Environment.DIRECTORY_PICTURES}/${Gx85Defaults.GALLERY_ALBUM}"
-    private val downloadsRelativePath = "${Environment.DIRECTORY_DOWNLOADS}/${Gx85Defaults.GALLERY_ALBUM}"
+    private val picturesRelativePath = "${Environment.DIRECTORY_PICTURES}/${HostDefaults.GALLERY_ALBUM}"
+    private val downloadsRelativePath = "${Environment.DIRECTORY_DOWNLOADS}/${HostDefaults.GALLERY_ALBUM}"
 
     fun createPending(
         displayName: String,

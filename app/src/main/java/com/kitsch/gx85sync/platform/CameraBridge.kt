@@ -1,0 +1,130 @@
+package com.kitsch.gx85sync.platform
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import camferry.*
+import com.kitsch.gx85sync.core.AppLog
+import com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN
+import com.kitsch.gx85sync.data.*
+import com.kitsch.gx85sync.protocol.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+
+/** Paged camera capability layered on the same connect/list/asset contract as ProviderAdapter. */
+class CameraBridge(context: Context, private val components: ComponentManager, private val settings: SettingsStore) {
+    private val resolver = context.contentResolver
+    private val base = Uri.Builder().scheme("content").authority(CAMERA_PLUGIN).build()
+    private val lock = Mutex()
+    private var token = ""
+    @Volatile var source: Source? = null
+        private set
+    val camera = MutableStateFlow<CameraInfo?>(null)
+    val session = MutableStateFlow(SessionStatus())
+
+    private fun request(method: String, args: Bundle = Bundle()): JSONObject {
+        check(components.inventory().enabled(CAMERA_PLUGIN)) { "请在应用与协议中安装并启用 GX85 协议" }
+        if (method != "connect") {
+            check(token.isNotBlank()) { "相机会话已断开" }
+            args.putString("session",token)
+        }
+        val reply = try { resolver.call(base,method,null,args) } catch (e: IllegalArgumentException) {
+            throw IllegalStateException("请点检测相机，允许启动协议应用", e)
+        }
+        checkNotNull(reply) { "协议未响应" }
+        reply.getString("error")?.let { error(it) }
+        return JSONObject(requireNotNull(reply.getString("result")))
+    }
+
+    suspend fun connect(ip: String, official: Boolean): CameraInfo = withContext(Dispatchers.IO) {
+        lock.withLock {
+            clear()
+            session.value = SessionStatus(SessionPhase.REQUESTING,"正在连接相机，请留意机身授权提示")
+            try {
+                val uuid = settings.getOrCreateAccCtrlUuid()
+                val response = request("connect",Bundle().apply {
+                    putInt("api", API)
+                    putString("address",ip)
+                    putBoolean("official",official)
+                    putString("uuid",uuid)
+                })
+                token = response.getString("session")
+                val identity = Source(CAMERA_PLUGIN,response.getString("device"),response.getString("storage"))
+                val info = CameraInfo("","",ip,response.optString("name"),response.optString("model"),
+                    null,null,response.optString("firmware"),response.optString("category"),identity.device)
+                source = identity
+                camera.value = info
+                session.value = if (response.optBoolean("official")) SessionStatus(SessionPhase.READY,"相机已连接")
+                    else SessionStatus(SessionPhase.SKIPPED,"已连接，可浏览相册")
+                AppLog.d("Session","连接成功：${info.displayName}")
+                info
+            } catch (e: Exception) {
+                session.value = SessionStatus(SessionPhase.FAILED,e.message.orEmpty())
+                throw e
+            }
+        }
+    }
+
+    suspend fun probeTotalMatches(): Int = withContext(Dispatchers.IO) {
+        lock.withLock { request("probe").getInt("total") }
+    }
+
+    private fun uri(id: String, generation: String, variant: String): Uri =
+        base.buildUpon().appendPath("asset").appendQueryParameter("session",token)
+            .appendQueryParameter("folder","").appendQueryParameter("id",id)
+            .appendQueryParameter("generation",generation).appendQueryParameter("variant",variant).build()
+
+    suspend fun browseLatestPage(page: Int, pageSize: Int, knownTotal: Int?): CameraPageResult =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                val data = request("list",Bundle().apply {
+                    putString("cursor",page.toString())
+                    putInt("limit",pageSize)
+                    putInt("total",knownTotal ?: -1)
+                })
+                val rows = data.getJSONArray("items")
+                require(rows.length() <= pageSize)
+                val items = List(rows.length()) { index ->
+                    val row = rows.getJSONObject(index)
+                    val id = row.getString("id")
+                    val generation = row.getString("generation")
+                    val assets = row.getJSONArray("assets")
+                    val variants = List(assets.length()) { assets.getJSONObject(it).getString("variant") }
+                    fun path(v: String) = if (v in variants) uri(id,generation,v).toString() else null
+                    val jpg = path("JPG")
+                    val raw = path("RW2")
+                    MediaItem(id,row.getString("title"),jpg?.let { "JPG" },jpg.orEmpty(),null,
+                        path("thumb"),path("large"),raw,raw?.let { "RW2" },generation)
+                }
+                CameraPageResult(data.getInt("page"),pageSize,data.getInt("total"),data.getInt("pages"),items)
+            }
+        }
+
+    suspend fun open(key: ResourceKey): Transfer = withContext(Dispatchers.IO) {
+        lock.withLock {
+            check(source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
+            val fd = requireNotNull(resolver.openFileDescriptor(uri(key.objectId,key.generation,key.variant),"r"))
+            Transfer(ParcelFileDescriptor.AutoCloseInputStream(fd),0,fd.statSize.takeIf { it >= 0 })
+        }
+    }
+
+    private fun clear() {
+        token = ""
+        camera.value = null
+        source = null
+        session.value = SessionStatus()
+    }
+
+    suspend fun disconnect() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (token.isNotEmpty()) runCatching { request("close") }
+                .onFailure { AppLog.w("Session","相机会话已不可用") }
+            clear()
+        }
+    }
+    suspend fun releaseSession() = disconnect()
+}

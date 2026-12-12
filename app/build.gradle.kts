@@ -20,8 +20,8 @@ android {
         manifestPlaceholders["appLabel"] = if (testChannel.isEmpty()) "CamFerry" else "CamFerry 测试"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (testChannel.isEmpty()) 4 else testBuild
-        versionName = if (testChannel.isEmpty()) "0.2.0" else "0.2.0-test.$testBuild"
+        versionCode = if (testChannel.isEmpty()) 6 else testBuild
+        versionName = if (testChannel.isEmpty()) "0.3.0" else "0.3.0-test.$testBuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -78,7 +78,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":lumix"))
+    testImplementation(project(":lumix"))
     implementation(project(":camera-core"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")

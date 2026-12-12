@@ -7,7 +7,6 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.data.Rw2CoilDecoder
-import com.kitsch.gx85sync.net.Http
 
 class Gx85SyncApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
@@ -21,7 +20,6 @@ class Gx85SyncApp : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .okHttpClient(Http.thumbnailClient)
             .components {
                 add(Rw2CoilDecoder.Factory())
             }

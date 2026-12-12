@@ -6,7 +6,7 @@ import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
 import com.kitsch.gx85sync.core.AppLog
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -15,7 +15,7 @@ import java.nio.file.Files
 internal class LegacyPictures(private val context: Context) {
     private val directory = File(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-        Gx85Defaults.GALLERY_ALBUM,
+        HostDefaults.GALLERY_ALBUM,
     )
 
     fun files(): List<File> = directory.listFiles().orEmpty().filter {

@@ -372,12 +372,11 @@ class AlbumViewModel(
             val camera = container.cameraRepository.camera.value ?: return@launch
             val useAccCtrl = container.settingsStore.useAccCtrl.first()
             if (useAccCtrl) {
-                val uuid = container.settingsStore.getOrCreateAccCtrlUuid()
-                container.cameraRepository.startOfficialSession(
-                    camera = camera,
-                    uuid = uuid,
-                    name = Build.MODEL,
-                )
+                runCatching { container.cameraRepository.connect(camera.host, true) }
+                    .onFailure { error ->
+                        _state.update { it.copy(error = error.message) }
+                        return@launch
+                    }
             }
             pageCache.clear()
             loadPage(1, forceReload = true)

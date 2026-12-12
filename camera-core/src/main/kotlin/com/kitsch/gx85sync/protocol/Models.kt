@@ -57,27 +57,8 @@ data class MediaItem(
     val rawProtocolInfo: String? = null,
     val generation: String = title,
 ) {
-    val panasonicPn: String?
-        get() = extractPn(protocolInfo)
-
-    val rawPanasonicPn: String?
-        get() = extractPn(rawProtocolInfo)
-
-    val isJpeg: Boolean
-        get() = isJpegUrl(url)
-
-    val hasJpg: Boolean
-        get() = isValidOriginalPn(panasonicPn) && isJpeg
-
-    val hasRaw: Boolean
-        get() {
-            val candidateUrl = rawUrl ?: return false
-            if (!isRw2Url(candidateUrl)) return false
-            val pn = rawPanasonicPn ?: return false
-            if (pn == "UNKNOWN_DATA") return false
-            if (pn.startsWith("CAM_TN") || pn.startsWith("CAM_LRGTN")) return false
-            return true
-        }
+    val hasJpg get() = url.isNotBlank() && protocolInfo != null
+    val hasRaw get() = rawUrl != null && rawProtocolInfo != null
 
     val isDownloadable: Boolean
         get() = hasJpg || hasRaw
@@ -90,7 +71,7 @@ data class MediaItem(
             hasJpg && hasRaw -> "JPG + RW2"
             hasJpg -> "JPG"
             hasRaw -> "RW2"
-            else -> panasonicPn ?: "未知格式"
+            else -> "未知格式"
         }
 
     val displayName: String
@@ -116,33 +97,6 @@ data class MediaItem(
         get() = id.toLongOrNull() ?: 0L
 
     companion object {
-        private val PN_REGEX = Regex("PANASONIC\\.COM_PN=([^;]+)", RegexOption.IGNORE_CASE)
-
-        private fun extractPn(info: String?): String? =
-            PN_REGEX.find(info.orEmpty())
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.trim()
-                ?.uppercase()
-                ?.takeIf { it.isNotEmpty() }
-
-        private fun isValidOriginalPn(pn: String?): Boolean {
-            if (pn == null) return false
-            if (pn == "UNKNOWN_DATA") return false
-            if (pn.startsWith("CAM_TN") || pn.startsWith("CAM_LRGTN")) return false
-            return true
-        }
-
-        private fun isJpegUrl(targetUrl: String): Boolean {
-            val path = targetUrl.substringBefore('?').substringBefore('#').lowercase()
-            return path.endsWith(".jpg") || path.endsWith(".jpeg")
-        }
-
-        private fun isRw2Url(targetUrl: String): Boolean {
-            val path = targetUrl.substringBefore('?').substringBefore('#').lowercase()
-            return path.endsWith(".rw2")
-        }
-
         fun displayNameForId(id: String, type: DownloadFileType = DownloadFileType.JPG): String =
             "GX85_${id.filter { it.isLetterOrDigit() }.ifEmpty { "photo" }}.${type.extension}"
     }

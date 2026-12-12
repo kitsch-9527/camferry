@@ -67,8 +67,8 @@ class DidlParserTest {
         assertTrue(native.isDownloadable)
         assertTrue(native.hasJpg)
         assertTrue(native.hasRaw)
-        assertEquals("CAM_RAW_JPG", native.panasonicPn)
-        assertEquals("CAM_RAW", native.rawPanasonicPn)
+        assertEquals("CAM_RAW_JPG", native.protocolInfo)
+        assertEquals("CAM_RAW", native.rawProtocolInfo)
         assertEquals("GX85_1730687.JPG", native.displayName)
         assertEquals("GX85_1730687.RW2", native.rawDisplayName)
         assertEquals("http://192.168.54.1:50001/DO1730687.JPG", native.url)
@@ -85,7 +85,7 @@ class DidlParserTest {
         assertFalse(foreign.hasJpg)
         assertFalse(foreign.hasRaw)
         assertTrue(foreign.isUnsupported)
-        assertEquals("UNKNOWN_DATA", foreign.panasonicPn)
+        assertNull(foreign.protocolInfo)
         assertNull(foreign.rawUrl)
     }
 

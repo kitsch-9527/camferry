@@ -8,7 +8,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.kitsch.gx85sync.protocol.DownloadFileType
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -53,8 +53,8 @@ class LocalGalleryRepository(
 ) {
     private val legacy by lazy { LegacyPictures(context) }
     private val resolver = context.contentResolver
-    private val picturesPath = "${Environment.DIRECTORY_PICTURES}/${Gx85Defaults.GALLERY_ALBUM}"
-    private val downloadsPath = "${Environment.DIRECTORY_DOWNLOADS}/${Gx85Defaults.GALLERY_ALBUM}"
+    private val picturesPath = "${Environment.DIRECTORY_PICTURES}/${HostDefaults.GALLERY_ALBUM}"
+    private val downloadsPath = "${Environment.DIRECTORY_DOWNLOADS}/${HostDefaults.GALLERY_ALBUM}"
 
     suspend fun scanAllGroups(rawTreeUri: String?): List<LocalPhotoGroup> = withContext(Dispatchers.IO) {
         val files = ArrayList<LocalMediaFile>()

@@ -49,6 +49,9 @@ class ConnectViewModel(
 
     init {
         viewModelScope.launch {
+            container.cameraRepository.camera.collect { camera -> _state.update { it.copy(camera = camera) } }
+        }
+        viewModelScope.launch {
             container.cameraRepository.session.collect { session ->
                 _state.update { it.copy(session = session) }
             }
@@ -76,7 +79,7 @@ class ConnectViewModel(
             while (isActive) {
                 delay(15_000)
                 val state = _state.value
-                if (state.session.phase != SessionPhase.READY || !state.network.connected ||
+                if (!state.canOpenAlbum || !state.network.connected ||
                     container.downloadRepository.busy || state.loading || manualDisconnect) continue
                 try {
                     container.cameraRepository.probeTotalMatches()
@@ -95,17 +98,14 @@ class ConnectViewModel(
         connection?.cancel()
         connection = viewModelScope.launch {
             val link = container.networkMonitor.state.value
-            if (!link.connected) return@launch
+            if (!link.connected) {
+                container.networkMonitor.refresh(link.cameraIp)
+                return@launch
+            }
             _state.update { it.copy(loading = true, error = null, camera = null) }
             try {
-                val camera = container.cameraRepository.connect(link.cameraIp)
                 val official = container.settingsStore.useAccCtrl.first()
-                if (official) {
-                    check(container.cameraRepository.startOfficialSession(camera,
-                        container.settingsStore.getOrCreateAccCtrlUuid(), Build.MODEL)) {
-                        container.cameraRepository.session.value.message
-                    }
-                }
+                val camera = container.cameraRepository.connect(link.cameraIp, official)
                 if (!isActive || link.network != container.networkMonitor.state.value.network) return@launch
                 _state.update { it.copy(loading = false, camera = camera, useAccCtrl = official,
                     session = if (official) container.cameraRepository.session.value else

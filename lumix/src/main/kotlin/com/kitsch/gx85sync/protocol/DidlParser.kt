@@ -74,13 +74,15 @@ class DidlParser {
                     MediaItem(
                         id = id,
                         title = title,
-                        protocolInfo = chosen.protocolInfo,
+                        protocolInfo = chosen.pn?.takeIf { it != "UNKNOWN_DATA" &&
+                            chosen.url.substringBefore('?').lowercase().let { path -> path.endsWith(".jpg") || path.endsWith(".jpeg") }
+                            && it !in setOf("CAM_TN","CAM_LRGTN") },
                         url = chosen.url,
                         upnpClass = upnpClass,
                         thumbnailUrl = thumbnail?.url ?: largeThumbnail?.url,
                         largeThumbnailUrl = largeThumbnail?.url,
                         rawUrl = raw?.url,
-                        rawProtocolInfo = raw?.protocolInfo,
+                        rawProtocolInfo = raw?.pn?.takeIf { raw.url.substringBefore('?').endsWith(".rw2", true) },
                     ),
                 )
             }

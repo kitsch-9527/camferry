@@ -10,7 +10,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.provider.Settings
 import com.kitsch.gx85sync.core.AppLog
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +21,7 @@ data class CameraNetworkState(
     val ssid: String? = null,
     val bssid: String? = null,
     val phoneIp: String? = null,
-    val cameraIp: String = Gx85Defaults.CAMERA_IP,
+    val cameraIp: String = HostDefaults.CAMERA_IP,
     val interfaceName: String? = null,
     val network: Network? = null,
 )
@@ -34,7 +34,7 @@ class CameraNetworkMonitor(context: Context) {
     private val _state = MutableStateFlow(CameraNetworkState())
     val state: StateFlow<CameraNetworkState> = _state.asStateFlow()
     private var callback: ConnectivityManager.NetworkCallback? = null
-    @Volatile private var monitoredCameraIp: String = Gx85Defaults.CAMERA_IP
+    @Volatile private var monitoredCameraIp: String = HostDefaults.CAMERA_IP
 
     @Suppress("DEPRECATION")
     @Synchronized fun refresh(cameraIp: String = monitoredCameraIp): CameraNetworkState {
@@ -51,8 +51,6 @@ class CameraNetworkMonitor(context: Context) {
             ?.takeIf { it.isNotBlank() && it != "<unknown ssid>" && it != "0x" }
         val bssid = wifiInfo?.bssid
             ?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
-        runCatching { connectivityManager.bindProcessToNetwork(network) }
-            .onFailure { AppLog.w("Network", "绑定网络失败: ${it.message}") }
         val newState = CameraNetworkState(
             connected = network != null,
             ssid = ssid.takeIf { network != null },

@@ -11,12 +11,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :demo-provider:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :demo-provider:assembleDebug :gx85-provider:assembleDebug :gx85-provider:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: debug-${{ github.sha }}
           path: |
             app/build/outputs/apk/debug/*.apk
+            plugins/gx85/build/outputs/apk/debug/*.apk
             examples/provider/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

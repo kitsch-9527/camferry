@@ -165,7 +165,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             }
 
             Text("CamFerry · 构建 ${inventory.host.version}", style = MaterialTheme.typography.titleLarge)
-            Text("内置协议　LUMIX GX85")
+            Text("已安装协议")
             val plugins = inventory.installed.values.filterNot { it.isHost }
             if (plugins.isNotEmpty()) {
                 OutlinedTextField(address, { address = it }, label = { Text("相机地址（可选）") })
@@ -176,6 +176,10 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                 Text("${id.removePrefix(PREFIX)} · 构建 ${plugin.version}")
                 Row {
                     Button(enabled = !blocked && inventory.enabled(id), onClick = {
+                        if (id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {
+                            back()
+                            return@Button
+                        }
                         val intent = Intent("dev.camferry.ACTIVATE").setPackage(id)
                         val target = intent.resolveActivity(context.packageManager)
                         if (target == null) connectPlugin(id)
@@ -188,7 +192,7 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                                 message = "无法启动协议，请检查系统启动限制"
                             }
                         }
-                    }) { Text("连接") }
+                    }) { Text(if (id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) "返回后在首页检测" else "连接") }
                     TextButton(enabled = !blocked, onClick = {
                         manager.enable(id, !enabled)
                         inventory = manager.inventory()

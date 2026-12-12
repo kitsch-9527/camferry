@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kitsch.gx85sync.protocol.DownloadFileType
 import com.kitsch.gx85sync.protocol.DownloadFormat
-import com.kitsch.gx85sync.protocol.Gx85Defaults
+import com.kitsch.gx85sync.core.HostDefaults
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -33,7 +33,7 @@ class SettingsStore(context: Context) {
     }
 
     val cameraIp: Flow<String> = appContext.gx85DataStore.data.map { prefs ->
-        prefs[Keys.CAMERA_IP]?.takeIf { it.isNotBlank() } ?: Gx85Defaults.CAMERA_IP
+        prefs[Keys.CAMERA_IP]?.takeIf { it.isNotBlank() } ?: HostDefaults.CAMERA_IP
     }
 
     val downloadedIds: Flow<Set<String>> = appContext.gx85DataStore.data.map { prefs ->
@@ -101,7 +101,7 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun setCameraIp(ip: String) {
-        val cleaned = ip.trim().ifBlank { Gx85Defaults.CAMERA_IP }
+        val cleaned = ip.trim().ifBlank { HostDefaults.CAMERA_IP }
         appContext.gx85DataStore.edit { it[Keys.CAMERA_IP] = cleaned }
     }
 

@@ -27,6 +27,7 @@ class ProviderAdapter(
     private fun request(method: String, args: Bundle): JSONObject {
         check(components.inventory().enabled(id)) { "协议已停用或版本不兼容" }
         val response = resolver.call(base, method, null, args)
+        response?.getString("error")?.let { error(it) }
         return JSONObject(requireNotNull(response?.getString("result")) { "协议未响应" })
     }
 

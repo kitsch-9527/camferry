@@ -13,7 +13,6 @@ import coil.request.Options
 import coil.size.Size
 import coil.size.pxOrElse
 import coil.transform.Transformation
-import com.kitsch.gx85sync.net.CameraOrientationStore
 import java.net.URI
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
@@ -221,20 +220,4 @@ fun rotateBitmapByExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
         bitmap.recycle()
     }
     return transformed
-}
-
-/**
- * Applies Panasonic camera's HTTP X-ROTATE_INFO header orientation to CAM_TN / CAM_LRGTN images.
- */
-class CameraRotateTransformation(
-    private val imageUrl: String,
-) : Transformation {
-    private val encodedPath: String = runCatching { URI(imageUrl).rawPath ?: imageUrl }.getOrDefault(imageUrl)
-
-    override val cacheKey: String = "cam_rot_$encodedPath"
-
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        val orientation = CameraOrientationStore.get(encodedPath)
-        return rotateBitmapByExifOrientation(input, orientation)
-    }
 }

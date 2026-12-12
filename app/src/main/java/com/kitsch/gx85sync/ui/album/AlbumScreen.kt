@@ -73,7 +73,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.kitsch.gx85sync.core.AppContainer
 import com.kitsch.gx85sync.core.AppLog
-import com.kitsch.gx85sync.data.CameraRotateTransformation
 import com.kitsch.gx85sync.data.DownloadKey
 import com.kitsch.gx85sync.data.DownloadState
 import com.kitsch.gx85sync.data.DownloadStatus
@@ -472,11 +471,6 @@ private fun MediaGridCard(
         ImageRequest.Builder(context)
             .data(savedUri ?: remoteThumb)
             .size(256, 256)
-            .apply {
-                if (savedUri == null && remoteThumb != null) {
-                    transformations(CameraRotateTransformation(remoteThumb))
-                }
-            }
             .diskCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
             .memoryCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
             .crossfade(120)
@@ -539,7 +533,7 @@ private fun MediaGridCard(
                         .padding(6.dp),
                 ) {
                     val badge = when {
-                        item.hasRaw && item.url != null -> "JPG+RAW"
+                        item.hasRaw && item.hasJpg -> "JPG+RAW"
                         item.hasRaw -> "RAW"
                         else -> "JPG"
                     }
@@ -594,11 +588,6 @@ private fun MediaListRow(
         ImageRequest.Builder(context)
             .data(savedUri ?: remoteThumb)
             .size(256, 256)
-            .apply {
-                if (savedUri == null && remoteThumb != null) {
-                    transformations(CameraRotateTransformation(remoteThumb))
-                }
-            }
             .diskCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
             .memoryCacheKey(if (savedUri != null) "local_jpg_${item.id}" else "cam_tn_${item.id}")
             .crossfade(120)
@@ -657,7 +646,7 @@ private fun MediaListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val badge = when {
-                    item.hasRaw && item.url != null -> "JPG + RAW"
+                    item.hasRaw && item.hasJpg -> "JPG + RAW"
                     item.hasRaw -> "RAW"
                     else -> "JPG"
                 }
@@ -733,7 +722,7 @@ private fun CameraPhotoPreviewDialog(
             ) { page ->
                 val pageItem = items[page]
                 val pageSavedUri = savedUris[pageItem.id]
-                val largeUrl = pageSavedUri ?: pageItem.largeThumbnailUrl ?: pageItem.url ?: pageItem.thumbnailUrl
+                val largeUrl = pageSavedUri ?: pageItem.largeThumbnailUrl ?: pageItem.url.takeIf { it.isNotBlank() } ?: pageItem.thumbnailUrl
                 val thumbKey = if (pageSavedUri != null) "local_jpg_${pageItem.id}" else "cam_tn_${pageItem.id}"
                 val largeKey = if (pageSavedUri != null) "local_full_${pageItem.id}" else "cam_lrgtn_${pageItem.id}"
 
@@ -749,11 +738,6 @@ private fun CameraPhotoPreviewDialog(
                 val largeRequest = remember(pageItem.id, largeUrl) {
                     ImageRequest.Builder(context)
                         .data(largeUrl)
-                        .apply {
-                            if (pageSavedUri == null && largeUrl is String) {
-                                transformations(CameraRotateTransformation(largeUrl))
-                            }
-                        }
                         .placeholderMemoryCacheKey(thumbKey)
                         .diskCacheKey(largeKey)
                         .memoryCacheKey(largeKey)

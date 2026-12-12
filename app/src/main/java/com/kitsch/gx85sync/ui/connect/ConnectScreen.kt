@@ -74,6 +74,19 @@ fun ConnectScreen(
         requestOptionalPermissions(context, permissionLauncher)
     }
 
+    val activation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.refresh()
+    }
+    fun detect() {
+        val id = com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN
+        if (!container.components.inventory().enabled(id)) {
+            onComponents()
+            return
+        }
+        val intent = android.content.Intent("dev.camferry.ACTIVATE").setPackage(id)
+        if (intent.resolveActivity(context.packageManager) != null) activation.launch(intent)
+        else viewModel.refresh()
+    }
     var notices by remember { mutableStateOf(emptyList<String>()) }
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
@@ -166,21 +179,21 @@ fun ConnectScreen(
                     InfoRow("相机型号", state.camera?.displayName ?: "-")
                     InfoRow("固件", state.camera?.firmware ?: "-")
                     InfoRow("类别", state.camera?.camCategory ?: "-")
-                    InfoRow("描述文档", state.camera?.descriptionUrl ?: "-")
+
                 }
             }
 
             if (state.error != null) {
                 ErrorCard(
                     message = state.error.orEmpty(),
-                    onRetry = viewModel::refresh,
+                    onRetry = ::detect,
                 )
             }
 
             if (state.session.phase != SessionPhase.IDLE) {
                 SessionCard(
                     status = state.session,
-                    onRetry = viewModel::refresh,
+                    onRetry = ::detect,
                 )
             }
 
@@ -223,7 +236,7 @@ fun ConnectScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Button(
-                    onClick = viewModel::refresh,
+                    onClick = ::detect,
                     enabled = !state.loading,
                     modifier = Modifier.weight(1f),
                 ) {
