@@ -21,6 +21,8 @@ class CameraBridge(private val context: Context, private val components: Compone
     private val resolver = context.contentResolver
     private val base = Uri.Builder().scheme("content").authority(CAMERA_PLUGIN).build()
     private val lock = Mutex()
+    // Scoped to the authenticated session. Never persist camera URLs or credentials.
+    private val plans = mutableMapOf<ResourceKey, JSONObject>()
     private var direct = false
     private var token = ""
     @Volatile var source: Source? = null
@@ -107,16 +109,35 @@ class CameraBridge(private val context: Context, private val components: Compone
             }
         }
 
+    private fun resolve(key: ResourceKey) = request("original", Bundle().apply {
+        putString("id",key.objectId)
+        putString("generation",key.generation)
+        putString("variant",key.variant)
+    })
+
+    // ColorOS may refuse provider activation once the gallery is in front. Resolve
+    // every selected original before the service opens its first network stream.
+    suspend fun prepare(keys: List<ResourceKey>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (!direct) return@withLock
+            for (key in keys.distinct()) {
+                if (key.source != source || key in plans) continue
+                try {
+                    plans[key] = resolve(key)
+                } catch (e: IllegalStateException) {
+                    AppLog.w("Session", "文件准备失败，下载时重试")
+                }
+            }
+            AppLog.d("Session","已准备 ${keys.count { it in plans }}/${keys.size} 个原件")
+        }
+    }
+
     suspend fun open(key: ResourceKey): Transfer = withContext(Dispatchers.IO) {
         lock.withLock {
             check(source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
             if (direct) {
                 val link = network.state.value
-                val spec = request("original", Bundle().apply {
-                    putString("id",key.objectId)
-                    putString("generation",key.generation)
-                    putString("variant",key.variant)
-                })
+                val spec = plans[key] ?: resolve(key)
                 val wifi = requireNotNull(link.network)
                 check(link.cameraIp == camera.value?.host && network.state.value.network == wifi)
                 return@withLock NetworkOriginal.open(wifi.socketFactory, link.cameraIp,
@@ -131,6 +152,7 @@ class CameraBridge(private val context: Context, private val components: Compone
     }
 
     private fun clear() {
+        plans.clear()
         token = ""
         camera.value = null
         source = null

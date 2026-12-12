@@ -11,6 +11,16 @@ import com.kitsch.gx85sync.ui.AppNav
 import com.kitsch.gx85sync.ui.theme.Gx85SyncTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as Gx85SyncApp).container.visible = true
+    }
+
+    override fun onStop() {
+        (application as Gx85SyncApp).container.visible = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

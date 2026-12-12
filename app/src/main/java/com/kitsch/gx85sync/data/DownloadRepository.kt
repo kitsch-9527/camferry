@@ -68,6 +68,7 @@ class DownloadRepository(
     private val settingsStore: SettingsStore,
     private val mediaStore: MediaStoreWriter,
     private val cameraSource: () -> Source?,
+    private val prepareOriginals: suspend (List<ResourceKey>) -> Unit,
     private val openOriginal: suspend (ResourceKey) -> Transfer,
     private val ensureNetwork: suspend () -> Boolean,
 ) {
@@ -151,6 +152,7 @@ class DownloadRepository(
         mutex.withLock {
             if (!processing.compareAndSet(false, true)) return@withLock
             val recorded = mutableSetOf<DownloadKey>()
+            val prepared = mutableSetOf<ResourceKey>()
             try {
                 while (true) {
                     val batch = synchronized(pendingLock) { pending.toList() }
@@ -165,6 +167,13 @@ class DownloadRepository(
                                 updateState(queued.key, DownloadState(DownloadStatus.FAILED, error = "无法保存下载任务"))
                             }
                         }
+                    }
+                    val toPrepare = batch.map { it.record }.filter { it.camera && prepared.add(it.resource) }
+                    if (toPrepare.isNotEmpty()) {
+                        try {
+                            prepareOriginals(toPrepare.map { it.resource })
+                        } catch (cancel: CancellationException) { throw cancel }
+                        catch (e: Exception) { AppLog.w("Download", "无法批量准备，按单个文件重试") }
                     }
                     val task = synchronized(pendingLock) {
                         pending.firstOrNull()?.also { pending.remove(it) }

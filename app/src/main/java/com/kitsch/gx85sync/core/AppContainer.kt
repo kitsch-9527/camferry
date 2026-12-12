@@ -11,6 +11,7 @@ import com.kitsch.gx85sync.data.SettingsStore
 import com.kitsch.gx85sync.net.CameraNetworkMonitor
 
 class AppContainer(context: Context) {
+    @Volatile var visible = false
     val appContext: Context = context.applicationContext
     val components = ComponentManager(appContext)
     val settingsStore = SettingsStore(appContext)
@@ -25,6 +26,7 @@ class AppContainer(context: Context) {
         settingsStore = settingsStore,
         mediaStore = mediaStore,
         cameraSource = ::source,
+        prepareOriginals = cameraRepository::prepare,
         openOriginal = cameraRepository::open,
         ensureNetwork = {
             val cameraIp = cameraRepository.camera.value?.host ?: HostDefaults.CAMERA_IP

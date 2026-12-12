@@ -47,6 +47,7 @@ class DownloadService : Service() {
         latestStart = startId
         startForegroundCompat(buildNotification(repository.queue.value))
         if (notificationJob == null) {
+            getSystemService(NotificationManager::class.java).cancel(COMPLETE_NOTIFICATION_ID)
             previous = repository.states.value.filterValues { it.status == DownloadStatus.SAVED || it.status == DownloadStatus.FAILED }
             notificationJob = scope.launch {
                 repository.queue.collect { progress ->
