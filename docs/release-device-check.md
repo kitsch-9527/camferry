@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Panasonic DMC-GX85 固件 1.30 | JPG、RW2 原件 | 等待真机导入复核 |
 | Sony ILCE-7S 固件 3.20 | JPG 原图、机身从 RAW 转换的 JPG | 已验证两种来源均保存 JPEG，断网冷启动可逐张查看 |
-| ez Share 实体卡 | JPG、ARW 原件 | 等待实卡导入复核 |
+| ez Share 实体卡 | JPG、ARW 原件 | 两个原件 SHA-256 均与卡端一致，离线查看通过 |
 
 OPPO Find N2（Android API 36）已安装本轮主程序。已从插件管理打开随附插件，确认弹窗显示机型和 APK 版本，例如「安装 ezShare 插件 · 1.0.0」。相机导入结果见上表。
 
@@ -21,11 +21,29 @@ OPPO Find N2（Android API 36）已安装本轮主程序。已从插件管理打
 
 关闭 Wi-Fi，强制停止并重新启动主应用，本地相册显示两张照片，打开第一张并滑至第二张成功。上述摘要用于标识手机保存结果。本轮未与存储卡上的 JPG 源文件逐字节比对。
 
-## 待验收 APK 的 SHA-256
+## Sony 实测批次 APK 的 SHA-256
 
 ```text
 978ae5c43f1da31f57d6baaaf33f8166f875e6c49212ea9a94cc336e04cff354  CamFerry-1.0.0.apk
 b224ae8b80dedb5fb05f8c493081f2ef7255c63dbb5740b0c93ff7e8ca43d4e8  gx85-1.0.0.apk
 9c0e26ffbb72130706872a4750faec000ed404acf51d8d37f0f47ef772fa4c38  sony-1.0.0.apk
 bdae246ddb8d9de128518a0c01dfdceb462edfe4ea980756af9400935b1ce56e  ezshare-1.0.0.apk
+```
+
+## ez Share 实卡验收
+
+本次使用优化本地相册后的 1.0.0 候选包。通过主程序安装随附 ez Share 插件，从手机回读主程序和插件 APK，摘要与本批文件一致。设备根目录显示 16 个文件夹，混合目录首屏列出 30 张照片。分别从两个目录导入一份原件，两次任务均显示已保存 1/1。独立读取卡端文件并与手机保存结果比对如下。
+
+| 原件 | 字节 | 卡端与手机共同的 SHA-256 |
+| --- | ---: | --- |
+| JPG | 4,227,072 | `3a92d8e9f6bde506cebef0c6b6890778c54cb2ee88cc886bcb45c7a4d877a74e` |
+| ARW | 14,647,296 | `680ffd5f9257a9c686bbe9ea7f2592bd93d95b3930e77f9cfe8c36d7ca5a9228` |
+
+断开 Wi-Fi 后冷启动，按 ez Share 筛选可见两张照片，打开 RAW 条目并滑至 JPG 成功。
+
+本批主程序和 ez Share 插件的 SHA-256 如下。
+
+```text
+95d58bd68631e5f3a4b691fa42c8baf67a7a185a0132bddc53d79c42861fa587  CamFerry-1.0.0.apk
+ffb210871aac70b563c627484087663af8bb3decf33b97d3a0281f5cd4b12acb  ezshare-1.0.0.apk
 ```
