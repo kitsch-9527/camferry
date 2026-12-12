@@ -4,7 +4,7 @@
 
 | 设备 | 已有开发版验证范围 | 本批发布包 |
 | --- | --- | --- |
-| Panasonic DMC-GX85 固件 1.30 | JPG、RW2 原件 | 等待真机导入复核 |
+| Panasonic DMC-GX85 固件 1.30 | JPG、RW2 原件 | 同一照片双格式导入，两个原件 SHA-256 均与相机一致，离线切换通过 |
 | Sony ILCE-7S 固件 3.20 | JPG 原图、机身从 RAW 转换的 JPG | 已验证两种来源均保存 JPEG，断网冷启动可逐张查看 |
 | ez Share 实体卡 | JPG、ARW 原件 | 两个原件 SHA-256 均与卡端一致，离线查看通过 |
 
@@ -46,4 +46,22 @@ bdae246ddb8d9de128518a0c01dfdceb462edfe4ea980756af9400935b1ce56e  ezshare-1.0.0.
 ```text
 95d58bd68631e5f3a4b691fa42c8baf67a7a185a0132bddc53d79c42861fa587  CamFerry-1.0.0.apk
 ffb210871aac70b563c627484087663af8bb3decf33b97d3a0281f5cd4b12acb  ezshare-1.0.0.apk
+```
+
+## Panasonic DMC-GX85 实机验收
+
+OPPO Find N2 从影渡安装随附的 GX85 插件。首次连接未取得相机描述，重新加入机身热点后，相册报告 159 张照片。选取同一照片的 JPG＋RAW，确认页显示 1 张照片、2 个文件，任务最终显示已保存 2/2。两份手机文件的 SHA-256 均与通过相机 Wi-Fi 独立复读的原件一致。
+
+| 文件 | 字节 | 相机与手机共同的 SHA-256 |
+| --- | ---: | --- |
+| JPG | 3,734,528 | `0ecea3881ed5b618da59c9dbfaabe372c9dff71c34aa37c6ee05ad0168480ff4` |
+| RW2 | 19,601,920 | `cbb9350f39cb75319b1c1ac0b3bdbc5ee8ea46623814b9871a771659780180f9` |
+
+断开 Wi-Fi，强制停止并重新打开影渡。按 GX85 筛选后显示一张 JPG＋RAW 配对照片，打开后可切换 RAW。测试结束已恢复手机 Wi-Fi。
+
+本次回读手机主应用和 GX85 插件，均与本批 APK 摘要一致。
+
+```text
+95d58bd68631e5f3a4b691fa42c8baf67a7a185a0132bddc53d79c42861fa587  CamFerry-1.0.0.apk
+297fcf711210dceb9223609dfd7f9da4449a751583d36e6892b49ac9eff9caee  gx85-1.0.0.apk
 ```
