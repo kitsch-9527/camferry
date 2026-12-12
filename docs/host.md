@@ -48,3 +48,17 @@ camera-core 在 JVM 上独立运行。app 负责发现和验证插件、打开�
 ```
 
 每个包在目录内只有一项。asset 由 GitHub Release 标签与文件名组成。主程序包名 com.kitsch.gx85sync，minHost 为 1。协议目录不接收任意外部下载地址。测试包不应写入正式目录。
+
+### 冷启动与真机验收
+
+部分 ColorOS 设备会阻止首次通过 ContentProvider 拉起从未启动过的协议。插件可提供声明 dev.camferry.ACTIVATE 和 android.intent.category.DEFAULT 的 Activity，使用与 Provider 相同的签名权限。底座仅在用户点击连接后向指定插件发起请求。入口准备好后返回 RESULT_OK 并退出，底座再发起 connect。取消时不连接。未声明入口的插件继续直接访问 Provider。参见 examples/provider 的 ActivateActivity。
+
+在 GitHub Actions 手动执行 Android upgrade rehearsal。每次运行生成独立测试证书，同一轮验收只能使用同一预发布标签中的文件。请在测试设备按下列顺序验证。
+
+1. 安装 host-4，确认首页同时显示应用更新和新协议。先从应用内安装 demo-1。
+2. 升级 host-5，重启后核对 demo 仍为 1，首页只提示协议更新。
+3. 更新 demo-2，核对系统包版本和管理页一致。停用后重启并确认仍停用。
+4. 启用后首次连接，打开测试相册，核对样例照片。下载后与 examples/provider/src/main/res/raw/sample.jpg 的 SHA-256 比较。
+5. 断开并删除协议，确认系统中包已移除，首页再次提示发现协议。恢复测试前的安装来源权限。
+
+在断网或下载失败后核对旧组件仍可用。记录系统版本、流水线编号、失败步骤和重试结果。测试机使用独立 QA 底座，勿卸载用户正式包。
