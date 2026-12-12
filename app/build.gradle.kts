@@ -6,16 +6,22 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val testChannel = providers.gradleProperty("testChannel").orElse("").get()
+require(testChannel.matches(Regex("(qa-[0-9]+-[0-9]+)?")))
+val testBuild = providers.gradleProperty("testBuild").orElse("4").get().toInt()
+
 android {
     namespace = "com.kitsch.gx85sync"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kitsch.gx85sync"
+        applicationId = if (testChannel.isEmpty()) "com.kitsch.gx85sync" else "com.kitsch.gx85sync.qa"
+        resValue("string", "catalog_channel", testChannel.ifEmpty { "stable" })
+        manifestPlaceholders["appLabel"] = if (testChannel.isEmpty()) "CamFerry" else "CamFerry 测试"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.0"
+        versionCode = if (testChannel.isEmpty()) 4 else testBuild
+        versionName = if (testChannel.isEmpty()) "0.2.0" else "0.2.0-test.$testBuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

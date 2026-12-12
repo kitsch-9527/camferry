@@ -7,6 +7,8 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "dev.camferry.plugin.demo"
+        manifestPlaceholders["host"] = if (providers.gradleProperty("testChannel").isPresent)
+            "com.kitsch.gx85sync.qa" else "com.kitsch.gx85sync"
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty("demoVersion").orElse("1").get().toInt()

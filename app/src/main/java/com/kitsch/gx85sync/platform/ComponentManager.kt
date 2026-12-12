@@ -24,7 +24,7 @@ class ComponentManager(private val context: Context) {
     private val pm = context.packageManager
     private val settings = context.getSharedPreferences("components", Context.MODE_PRIVATE)
     private val flags = PackageManager.GET_META_DATA or PackageManager.GET_SIGNATURES or PackageManager.GET_PROVIDERS
-    private val hostInfo = pm.getPackageInfo(HOST, flags)
+    private val hostInfo = pm.getPackageInfo(context.packageName, flags)
     private val client = OkHttpClient.Builder().callTimeout(120, TimeUnit.SECONDS).build()
     private val directory = File(context.cacheDir, "updates")
     val repository get() = settings.getString("repo", "kitsch-9527/camferry").orEmpty()
@@ -39,13 +39,16 @@ class ComponentManager(private val context: Context) {
     private fun describe(info: PackageInfo): Component {
         val app = requireNotNull(info.applicationInfo)
         val meta = requireNotNull(app.metaData) { "缺少 CamFerry 接口声明" }
-        if (info.packageName != HOST) {
+        val isHost = info.packageName == context.packageName
+        if (!isHost) {
+            require(info.packageName.startsWith(PREFIX))
+            val permission = "${context.packageName}.permission.CAMERA_PLUGIN"
             require(info.providers.orEmpty().any {
                 it.authority == info.packageName && it.exported && it.enabled &&
-                    it.readPermission == PERMISSION && it.writePermission == PERMISSION
+                    it.readPermission == permission && it.writePermission == permission
             }) { "未找到受保护的协议服务" }
         }
-        return Component(info.packageName, PackageInfoCompat.getLongVersionCode(info), app.minSdkVersion,
+        return Component(if (isHost) HOST else info.packageName, PackageInfoCompat.getLongVersionCode(info), app.minSdkVersion,
             meta.getInt("camferry.minApi")..meta.getInt("camferry.maxApi"),
             meta.getInt("camferry.minHost", 1).toLong())
     }
@@ -72,23 +75,31 @@ class ComponentManager(private val context: Context) {
         settings.edit().putStringSet("disabled", disabled).apply()
     }
 
+    @Synchronized
     fun catalog(repo: String, force: Boolean): List<Release> {
         if (repo.isBlank()) return emptyList()
         require(repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) && !repo.contains("..")) {
             "请填写 GitHub 用户名/仓库名"
         }
-        val cached = settings.getString("catalog", null)
+        val channel = context.getString(com.kitsch.gx85sync.R.string.catalog_channel)
+        val cacheKey = "catalog-$channel-${hostInfo.versionCode}"
+        val cached = settings.getString(cacheKey, null)
         val elapsed = System.currentTimeMillis() - settings.getLong("checked", 0)
         if (!force && repo == repository && cached != null && (!automatic || elapsed in 0 until 86_400_000)) {
             return parse(repo, cached)
         }
-        val request = Request.Builder().url("https://raw.githubusercontent.com/$repo/main/catalog/index.json").build()
+        val url = if (channel == "stable") {
+            "https://raw.githubusercontent.com/$repo/main/catalog/index.json"
+        } else {
+            "https://github.com/$repo/releases/download/$channel/catalog-${hostInfo.versionCode}.json"
+        }
+        val request = Request.Builder().url(url).build()
         val json = client.newCall(request).execute().use {
             check(it.isSuccessful) { "目录请求失败 HTTP ${it.code}" }
             it.peekBody(512 * 1024).string()
         }
         val releases = parse(repo, json)
-        settings.edit().putString("repo", repo).putString("catalog", json)
+        settings.edit().putString("repo", repo).putString(cacheKey, json)
             .putLong("checked", System.currentTimeMillis()).apply()
         return releases
     }
@@ -148,14 +159,13 @@ class ComponentManager(private val context: Context) {
         val decision = inventory().plan(staged.component, busy)
         check(decision in installable) { decision.title }
         check(pm.canRequestPackageInstalls()) { "请先允许本应用安装未知来源应用" }
-        val uri = FileProvider.getUriForFile(context, "$HOST.photos", staged.file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", staged.file)
         return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     companion object {
         const val ACTION = "dev.camferry.CAMERA_PROVIDER"
-        const val PERMISSION = "com.kitsch.gx85sync.permission.CAMERA_PLUGIN"
         val installable = setOf(Decision.INSTALL, Decision.UPDATE, Decision.UPGRADE)
     }
 }

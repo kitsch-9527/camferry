@@ -1,0 +1,40 @@
+name: Android upgrade rehearsal
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rehearsal:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TAG: qa-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build both generations with one temporary debug certificate
+        run: |
+          mkdir -p release
+          for generation in 1 2; do
+            build=$((generation + 3))
+            ./gradlew --max-workers=3 -PtestChannel="$TAG" -PtestBuild="$build" -PdemoVersion="$generation" \
+              :camera-core:test :app:testDebugUnitTest :app:assembleDebug :demo-provider:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "release/host-$build.apk"
+            cp examples/provider/build/outputs/apk/debug/demo-provider-debug.apk "release/demo-$generation.apk"
+          done
+      - name: Verify packages and generate isolated catalogs
+        run: |
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          python3 .github/qa_catalog.py
+      - name: Publish test channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease \
+            --title "CamFerry Android QA $TAG" \
+            --notes "仅用于升级验证。使用独立测试包名和本次构建专用证书。先安装 host-4，再从应用内安装 demo-1、升级 host-5 和 demo-2。"

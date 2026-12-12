@@ -20,6 +20,7 @@ fun AppNav(container: AppContainer) {
     ) {
         composable("connect") {
             ConnectScreen(
+                onComponents = { navController.navigate("components") },
                 container = container,
                 onOpenAlbum = { navController.navigate("album") },
                 onOpenGallery = { navController.navigate("gallery") },

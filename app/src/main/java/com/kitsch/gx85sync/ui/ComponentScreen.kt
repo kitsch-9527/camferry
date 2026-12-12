@@ -172,8 +172,8 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                         inventory = manager.inventory()
                     }) { Text(if (enabled) "停用" else "启用") }
                     TextButton(enabled = !blocked, onClick = {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$id")))
-                    }) { Text("系统管理") }
+                        context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$id")))
+                    }) { Text("删除协议") }
                 }
             }
             HorizontalDivider()
@@ -190,7 +190,8 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
             }
             releases.forEach { release ->
                 val decision = inventory.plan(release.component)
-                Text("${release.component.packageId} · ${release.component.version}")
+                val title = if (release.component.isHost) "CamFerry" else release.component.packageId.substringAfterLast('.')
+                Text("$title · 构建 ${release.component.version}")
                 Button(enabled = !blocked && decision in ComponentManager.installable, onClick = {
                     perform { staged = withContext(Dispatchers.IO) { manager.download(release) } }
                 }) { Text(decision.title) }

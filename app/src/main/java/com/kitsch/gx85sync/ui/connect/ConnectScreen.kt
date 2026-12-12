@@ -1,6 +1,15 @@
 package com.kitsch.gx85sync.ui.connect
 
 import android.Manifest
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import camferry.Decision
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -51,6 +60,7 @@ fun ConnectScreen(
     onOpenAlbum: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenSettings: () -> Unit,
+    onComponents: () -> Unit,
     onOpenLog: () -> Unit,
     viewModel: ConnectViewModel = viewModel(factory = AppViewModelFactory(container)),
 ) {
@@ -62,6 +72,32 @@ fun ConnectScreen(
     ) { }
     LaunchedEffect(Unit) {
         requestOptionalPermissions(context, permissionLauncher)
+    }
+
+    var notices by remember { mutableStateOf(emptyList<String>()) }
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch {
+            val manager = container.components
+            if (manager.automatic) {
+                notices = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val inventory = manager.inventory()
+                        manager.catalog(manager.repository, false).mapNotNull { release ->
+                            val component = release.component
+                            val name = component.packageId.substringAfterLast('.')
+                            when (inventory.plan(component)) {
+                                Decision.UPGRADE -> "发现新版本 · CamFerry 构建 ${component.version}"
+                                Decision.INSTALL -> "发现新协议 · $name"
+                                Decision.UPDATE -> "协议可更新 · $name"
+                                else -> null
+                            }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            } else notices = emptyList()
+        }
+        onPauseOrDispose { job.cancel() }
     }
 
     val storageLauncher = rememberLauncherForActivityResult(
@@ -106,6 +142,9 @@ fun ConnectScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            notices.forEach { notice ->
+                OutlinedButton(onClick = onComponents, modifier = Modifier.fillMaxWidth()) { Text(notice) }
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),

@@ -15,8 +15,9 @@ class SampleProvider : ContentProvider() {
     override fun onCreate() = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        requireNotNull(context).enforceCallingPermission(
-            "com.kitsch.gx85sync.permission.CAMERA_PLUGIN", "CamFerry only")
+        val app = requireNotNull(context)
+        val provider = requireNotNull(app.packageManager.resolveContentProvider(app.packageName, 0))
+        app.enforceCallingPermission(requireNotNull(provider.readPermission), "CamFerry only")
         val args = requireNotNull(extras)
         val session = args.getString("session")
         val result = when (method) {
