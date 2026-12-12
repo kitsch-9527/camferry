@@ -1,6 +1,6 @@
 # CamFerry · 协议中心与 GitHub 发布架构
 
-> 当前实现与安装步骤见[底座接入文档](host.md)。下文描述目标架构。
+> 本文保留目标架构与研究依据。当前实现使用 ContentProvider API 1，GX85 已拆为独立 APK。开发请参阅[架构总览](camferry-architecture.md)、[数据模型](data-model.md)和[基座契约](host.md)。
 
 本版替代早期的全内置发布设想。现有 0.1.1 仍使用单一 LUMIX 实现。下文描述目标版本。已添加的工作流覆盖现有 App 检查、Debug 包和官网预览部署。
 

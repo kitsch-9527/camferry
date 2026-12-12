@@ -2,9 +2,9 @@
 
 2026-12-12 · 设计评审稿 · 尚未实卡验证
 
-**结论：现有目标模型可以承载照片浏览、缩略图和原件导入。** 要支持断线后继续发现新照片，需要增加跨会话同步检查点。要支持完整文件共享，还需要定义视频、普通文件和上传能力。建议先交付只读照片导入，保留现有媒体与资源的分层。
+当前 [API 1 基座](host.md) 已有只读目录和原件接口。[核心模型](data-model.md) 已能表达媒体、资源、会话游标及增量检查点。自动发现调度、视频导入和上传尚未接入。建议先验证只读照片浏览和原件导入。
 
-评估依据为 [CamFerry 领域模型](camferry-architecture.md#3-领域数据模型)、[插件协议边界](platform.md#协议边界) 和对 ezshare_lite1.0.92.apk 的静态分析。下文的扩展均为建议。[现行 Android 模型](../lumix/src/main/kotlin/com/kitsch/gx85sync/protocol/Models.kt) 仍依赖 Panasonic PN、URL 后缀及 JPG/RW2 枚举，不能直接接入 ezShare。
+下文保留针对 ezshare_lite1.0.92.apk 的静态分析与[目标协议边界](platform.md#协议边界)。落地时 ContainerId 对应 Folder.id，PageCursor 对应 Cursor，thumbnail 对应 PREVIEW。卡端路径应拆分为 folder 与 objectId，下载 URL 只在会话内解析。缺少可靠卡标识或文件代际时，需限制跨会话去重。[GX85 专用模型](../camera-core/src/main/kotlin/com/kitsch/gx85sync/protocol/Models.kt) 中的 Panasonic 规则不适用于 ezShare。
 
 ## 1. 能力边界
 

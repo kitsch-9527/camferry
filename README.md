@@ -29,4 +29,4 @@ Android 8.0 起可用的 Wi-Fi 照片导入工具。延续 GX85 Sync 的应用 I
 | catalog | GitHub 组件目录 |
 | site | 官网预览 |
 
-参阅[插件接入与更新](docs/host.md)、[GX85 协议说明](docs/lumix.md)、[ezShare 评估](docs/ezshare-compatibility.md)。[平台规划](docs/platform.md)包含后续目标，已实现的功能以接入文档为准。
+参阅[架构总览](docs/camferry-architecture.md)、[数据模型与导入恢复](docs/data-model.md)、[插件接入与更新](docs/host.md)、[GX85 协议说明](docs/lumix.md)、[ezShare 评估](docs/ezshare-compatibility.md)。[平台规划](docs/platform.md)包含后续目标，已实现的功能以接入文档为准。
