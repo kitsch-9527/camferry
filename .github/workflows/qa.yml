@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
         with:
-          ref: 7698c54c9fd0ae69edf9e780b5308da7c89628e0
+          ref: 56d072788e9b99f7667d9a5ab57887840a221e5f
           path: baseline
           persist-credentials: false
       - uses: actions/setup-java@v5

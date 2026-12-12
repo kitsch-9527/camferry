@@ -56,6 +56,12 @@ class UpgradeTest {
             requireNotNull(host.mediaStore.openOutputStream(pending)).use { it.write(jpg) }
             host.mediaStore.finalize(pending,null)
         }
+        repeat(12) { index ->
+            val name = gx.fileName(index.toString().padStart(64,'0'),"JPG")
+            val pending = host.mediaStore.createPending(name,DownloadFileType.JPG,null)
+            requireNotNull(host.mediaStore.openOutputStream(pending)).use { it.write(jpg) }
+            host.mediaStore.finalize(pending,null)
+        }
         settings.setAddress(manager.profile(sony),"http://192.168.122.22:8000/desc")
         settings.setAddress(manager.profile(card),"192.168.4.33")
         settings.selectPlugin(card)
@@ -79,11 +85,16 @@ class UpgradeTest {
         }
         val groups = host.localGalleryRepository.scanAllGroups(null)
         val origins = listOf(gx, ConnectionProfile.legacy(sony).origin, ConnectionProfile.legacy(card).origin)
+        val all = com.kitsch.gx85sync.ui.gallery.GalleryUiState(allGroups = groups)
+        val expected = if (groups.any { it.jpg?.displayName == demoFile }) 16 else 15
+        assertEquals(expected,all.filteredGroups.size)
+        assertEquals(expected+1,all.visibleFiles)
         for (origin in origins) {
             val row = groups.single { it.origin == origin && it.jpg?.displayName == origin.fileName(photoId,"JPG") }
             assertEquals(origin == gx,row.hasRaw)
             val state = com.kitsch.gx85sync.ui.gallery.GalleryUiState(allGroups = groups,origin = origin)
-            assertEquals(listOf(row),state.filteredGroups)
+            assertEquals(if (origin == gx) 13 else 1,state.filteredGroups.size)
+            assertTrue(row in state.filteredGroups)
         }
     }
 
@@ -91,6 +102,12 @@ class UpgradeTest {
         version(10)
         existing()
         val inventory = manager.inventory()
+        val bad = com.kitsch.gx85sync.platform.Release(inventory.host,"https://github.com/","0".repeat(64))
+        assertTrue(runCatching { manager.stage(byteArrayOf(1,2,3).inputStream()) }.isFailure)
+        assertTrue(runCatching {
+            File(app.applicationInfo.sourceDir).inputStream().use { manager.stage(it,bad) }
+        }.isFailure)
+        assertTrue(File(app.cacheDir,"updates").listFiles().orEmpty().isEmpty())
         assertFalse(manager.automatic)
         assertFalse(inventory.enabled(sony))
         for (name in names) {
