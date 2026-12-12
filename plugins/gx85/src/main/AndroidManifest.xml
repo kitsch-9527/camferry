@@ -16,6 +16,10 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <service android:name=".TransferService" android:exported="true"
+            android:permission="${host}.permission.CAMERA_PLUGIN">
+            <intent-filter><action android:name="dev.camferry.TRANSFER"/></intent-filter>
+        </service>
         <provider android:name=".GxProvider" android:authorities="${applicationId}"
             android:permission="${host}.permission.CAMERA_PLUGIN" android:exported="true">
             <intent-filter><action android:name="dev.camferry.CAMERA_PROVIDER"/></intent-filter>

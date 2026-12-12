@@ -82,7 +82,8 @@ class ConnectViewModel(
                 if (!state.canOpenAlbum || !state.network.connected ||
                     container.downloadRepository.busy || state.loading || manualDisconnect) continue
                 try {
-                    container.cameraRepository.probeTotalMatches()
+                    val count = container.cameraRepository.probeTotalMatches()
+                    AppLog.d("Session", "相机会话正常，共 $count 项")
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (error: Exception) {
                     AppLog.w("Session", "相机会话无响应，正在重新连接")

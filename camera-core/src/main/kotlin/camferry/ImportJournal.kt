@@ -57,3 +57,7 @@ class ImportJournal(private val dir: File) {
               catch (_: IllegalArgumentException) { null }
         }
 }
+
+/** False for partial output or for lengths which contradict an earlier successful camera response. */
+fun matchesTransferSize(expected: Long?, reported: Long?, actual: Long): Boolean =
+    actual >= 0 && (expected == null || actual == expected) && (reported == null || actual == reported)

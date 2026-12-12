@@ -146,7 +146,7 @@ class GxProvider : ContentProvider() {
             try {
                 if (preview) preview(url,out) else openLumixOriginal(url).use { transfer ->
                     val count = transfer.stream.copyTo(out,65536)
-                    check(transfer.total == null || count == transfer.total) { "原片长度不符" }
+                    check(camferry.matchesTransferSize(null, transfer.total, count)) { "原片长度不符" }
                 }
             } catch (error: Exception) {
                 runCatching { pipe[1].closeWithError(error.message ?: "读取失败") }

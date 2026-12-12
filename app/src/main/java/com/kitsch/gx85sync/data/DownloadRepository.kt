@@ -357,7 +357,7 @@ class DownloadRepository(
                         out.flush()
                     }
                 }
-                if (totalBytes >= 0 && bytes != totalBytes) throw IOException("传输长度不符")
+                if (!matchesTransferSize(task.expectedSize, transfer.total, bytes)) throw IOException("传输长度不符")
                 if (!isValidFileHeader(fileType, header, headerRead, bytes)) {
                     throw IOException("下载内容不是有效 ${fileType.label}（$bytes bytes）")
                 }

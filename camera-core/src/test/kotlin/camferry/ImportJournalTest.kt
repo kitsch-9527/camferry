@@ -24,6 +24,13 @@ class ImportJournalTest {
         assertTrue(store().records(source).isEmpty())
     }
 
+    @Test fun interruptedGx85TransferCannotBePublished() {
+        assertFalse(matchesTransferSize(null, 19425280L, 5090063L))
+        assertFalse(matchesTransferSize(19425280L, 5090063L, 5090063L))
+        assertTrue(matchesTransferSize(null, 19425280L, 19425280L))
+        assertTrue(matchesTransferSize(19425280L, null, 19425280L))
+    }
+
     @Test fun realBatchKeepsRawAndJpgIndependentAcrossRestart() {
         val batch = listOf(job("1730749","JPG",3734528),job("1730749","RW2",19601920),
             job("1730747","JPG",3577856),job("1730747","RW2",19628032))

@@ -27,10 +27,11 @@ data class CameraLink(val connected: Boolean, val bssid: String?)
 
 class CameraRepository(
     private val network: (String) -> CameraLink,
-    private val ssdpClient: SsdpClient,
+    ssdpClient: SsdpClient,
     private val descriptionParser: DescriptionParser,
     private val dlnaClient: DlnaClient,
     private val http: OkHttpClient,
+    private val discover: (String) -> com.kitsch.gx85sync.net.SsdpResult? = { ssdpClient.discover(it) },
     private val camCgiClient: CamCgiClient = CamCgiClient(http),
 ) {
     private val _camera = MutableStateFlow<CameraInfo?>(null)
@@ -51,7 +52,7 @@ class CameraRepository(
             )
         }
 
-        val ssdp = runCatching { ssdpClient.discover(cameraIp) }
+        val ssdp = runCatching { discover(cameraIp) }
             .onFailure { AppLog.w("Camera", "SSDP 失败: ${it.message}") }
             .getOrNull()
 

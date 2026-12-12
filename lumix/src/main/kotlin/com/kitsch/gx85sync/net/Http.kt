@@ -31,7 +31,8 @@ object Http {
         .build()
 
     val downloadClient: OkHttpClient = client.newBuilder()
-        .readTimeout(120, TimeUnit.SECONDS)
+        // Abort stalled reads without imposing a whole-file deadline on slow cameras.
+        .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 

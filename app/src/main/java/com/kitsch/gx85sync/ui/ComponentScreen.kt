@@ -194,8 +194,13 @@ fun ComponentScreen(container: AppContainer, back: () -> Unit) {
                         }
                     }) { Text(if (id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) "返回后在首页检测" else "连接") }
                     TextButton(enabled = !blocked, onClick = {
-                        manager.enable(id, !enabled)
-                        inventory = manager.inventory()
+                        perform {
+                            if (enabled && id == com.kitsch.gx85sync.core.HostDefaults.CAMERA_PLUGIN) {
+                                container.cameraRepository.disconnect()
+                            }
+                            manager.enable(id, !enabled)
+                            inventory = manager.inventory()
+                        }
                     }) { Text(if (enabled) "停用" else "启用") }
                     TextButton(enabled = !blocked, onClick = {
                         message = ""

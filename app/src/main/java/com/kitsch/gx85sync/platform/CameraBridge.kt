@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** Paged camera capability layered on the same connect/list/asset contract as ProviderAdapter. */
-class CameraBridge(context: Context, private val components: ComponentManager, private val settings: SettingsStore) {
+class CameraBridge(private val context: Context, private val components: ComponentManager, private val settings: SettingsStore) {
     private val resolver = context.contentResolver
     private val base = Uri.Builder().scheme("content").authority(CAMERA_PLUGIN).build()
     private val lock = Mutex()
@@ -107,8 +107,10 @@ class CameraBridge(context: Context, private val components: ComponentManager, p
     suspend fun open(key: ResourceKey): Transfer = withContext(Dispatchers.IO) {
         lock.withLock {
             check(source == key.source && components.inventory().enabled(CAMERA_PLUGIN))
-            val fd = requireNotNull(resolver.openFileDescriptor(uri(key.objectId,key.generation,key.variant),"r"))
-            Transfer(ParcelFileDescriptor.AutoCloseInputStream(fd),0,fd.statSize.takeIf { it >= 0 })
+            val stream = BoundTransfer(context, CAMERA_PLUGIN).open {
+                requireNotNull(resolver.openFileDescriptor(uri(key.objectId,key.generation,key.variant),"r"))
+            }
+            Transfer(stream,0,null)
         }
     }
 
