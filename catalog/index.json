@@ -1,1 +1,45 @@
-{"schema":1,"components":[]}
+{
+  "schema": 1,
+  "components": [
+    {
+      "package": "com.kitsch.gx85sync",
+      "versionCode": 1000000,
+      "minSdk": 26,
+      "asset": "v1.0.0/CamFerry-1.0.0.apk",
+      "sha256": "95d58bd68631e5f3a4b691fa42c8baf67a7a185a0132bddc53d79c42861fa587",
+      "minApi": 1,
+      "maxApi": 1,
+      "minHost": 1
+    },
+    {
+      "package": "dev.camferry.plugin.gx85",
+      "versionCode": 1000000,
+      "minSdk": 26,
+      "asset": "v1.0.0/gx85-1.0.0.apk",
+      "sha256": "297fcf711210dceb9223609dfd7f9da4449a751583d36e6892b49ac9eff9caee",
+      "minApi": 1,
+      "maxApi": 1,
+      "minHost": 6
+    },
+    {
+      "package": "dev.camferry.plugin.sony",
+      "versionCode": 1000000,
+      "minSdk": 26,
+      "asset": "v1.0.0/sony-1.0.0.apk",
+      "sha256": "2323fc7cc5f051966ccde889e9c91bb1cba41bbb83959d96cdf2282ca9d01f77",
+      "minApi": 1,
+      "maxApi": 1,
+      "minHost": 8
+    },
+    {
+      "package": "dev.camferry.plugin.ezshare",
+      "versionCode": 1000000,
+      "minSdk": 26,
+      "asset": "v1.0.0/ezshare-1.0.0.apk",
+      "sha256": "ffb210871aac70b563c627484087663af8bb3decf33b97d3a0281f5cd4b12acb",
+      "minApi": 1,
+      "maxApi": 1,
+      "minHost": 8
+    }
+  ]
+}

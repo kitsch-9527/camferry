@@ -1,6 +1,6 @@
 # 影渡 CamFerry 1.0.0 首次正式发布计划
 
-**状态为待执行。** 代码修复完成后启动。应用与三个随附插件首次公开发布，版本均为 **1.0.0**。按现有 GitHub Releases、GitHub Pages 和应用内稳定目录分发。本文的检查项均需在最终候选包上确认。
+**1.0.0 已正式发布。** 本文保留首发计划。实际交付见[正式发布记录](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.0)和[实机验收结果](release-device-check.md)。应用与三个随附插件首次公开发布，版本均为 **1.0.0**。按现有 GitHub Releases、GitHub Pages 和应用内稳定目录分发。本文的检查项均需在最终候选包上确认。
 
 执行步骤见[自动签名和发布](release-automation.md)。
 
