@@ -108,6 +108,7 @@ interface Session : Closeable {
     fun notifyImport(event: ImportEvent, total: Int, saved: Int) {}
     suspend fun collectionState(folder: String): CollectionState? = null
     val origin: PhotoOrigin
+    val cameraLabel: String get() = origin.display
     val identityScope: IdentityScope get() = IdentityScope.STABLE
     suspend fun prepare(keys: List<ResourceKey>) {
         require(keys.all { it.source == source })

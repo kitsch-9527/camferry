@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class DlnaClient(
@@ -16,7 +17,66 @@ class DlnaClient(
 ) {
     internal var access: CameraAccess? = null
 
+    private var preferred: Pair<String, String>? = null
+    private var cameraHost: String? = null
+    internal fun reset(host: String) {
+        preferred = null
+        cameraHost = host
+    }
+
+    // Optional on older cameras. Issue once after approval, never during an idle probe.
+    internal fun announce(controlUrl: String) {
+        val url = controlUrl.toHttpUrl()
+        require(url.host == cameraHost && url.scheme == "http")
+        val service = "urn:schemas-upnp-org:service:ConnectionManager:1"
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+            <s:Body><u:GetProtocolInfo xmlns:u="$service"/></s:Body></s:Envelope>"""
+        val request = Request.Builder().url(checkNotNull(url.resolve("CM_control")))
+            .header("User-Agent", Http.UA_BROWSE)
+            .header("X-AV-Client-Info", "DLNADOC/1.50")
+            .header("SOAPAction", "\"$service#GetProtocolInfo\"")
+            .post(body.toRequestBody("text/xml; charset=utf-8".toMediaType())).build()
+        try {
+            http.cameraCall(request, access).execute().use { it.body.close() }
+        } catch (_: java.io.IOException) {
+            // Unsupported ConnectionManager services do not rule out ContentDirectory.
+        }
+    }
+
     suspend fun browse(
+        controlUrl: String,
+        startIndex: Int,
+        count: Int,
+    ): BrowsePage {
+        val primary = preferred?.takeIf { it.first == controlUrl }?.second ?: controlUrl
+        try {
+            return requestPage(primary, startIndex, count)
+        } catch (error: CameraHttpException) {
+            if (error.statusCode != 404) throw error
+            val url = primary.toHttpUrl()
+            val alternate = when (url.encodedPath) {
+                "/Server0/CDS_control" -> "/Lumix/Server0/CDS_control"
+                "/Lumix/Server0/CDS_control" -> "/Server0/CDS_control"
+                else -> throw error
+            }
+            val fallback = url.newBuilder().encodedPath(alternate).build().toString()
+            return requestPage(fallback, startIndex, count).also { preferred = controlUrl to fallback }
+        }
+    }
+
+    // Retry only the rejected window. Replaying a long scan from zero can
+    // repeatedly consume the camera's three-page grant at the same offset.
+    private suspend fun window(
+        url: String, start: Int, count: Int, renew: (suspend () -> Unit)?,
+    ): BrowsePage = try {
+        browse(url, start, count)
+    } catch (error: CameraHttpException) {
+        if (error.statusCode != 403 || renew == null) throw error
+        renew()
+        browse(url, start, count)
+    }
+
+    private suspend fun requestPage(
         controlUrl: String,
         startIndex: Int,
         count: Int,
@@ -24,6 +84,9 @@ class DlnaClient(
         val body = buildBrowseBody(startIndex, count)
         val request = Request.Builder()
             .url(controlUrl)
+            .header("Accept", "*/*")
+            .header("X-AV-Client-Info", "DLNADOC/1.50")
+            .header("X-FromCP", Gx85Defaults.FROM_CP)
             .header("Accept-Charset", "UTF-8")
             .header("Content-Type", "text/xml; charset=\"utf-8\"")
             .header("SOAPAction", "\"${Gx85Defaults.SOAP_ACTION}\"")
@@ -34,12 +97,13 @@ class DlnaClient(
         http.cameraCall(request, access).execute().use { response ->
             val text = response.body.string()
             AppLog.d("DLNA", "Browse HTTP ${response.code}, ${text.length} chars")
+            if (response.code in setOf(403, 404)) throw CameraHttpException(response.code, "Browse HTTP ${response.code}")
             val hasFault = text.contains("Fault", ignoreCase = true) ||
                 text.contains("UPnPError", ignoreCase = true)
             if (response.code != 200 && !hasFault) {
                 throw CameraHttpException(response.code, "Browse HTTP ${response.code}")
             }
-            didlParser.parseBrowseResponse(text, response.code)
+            didlParser.parseBrowseResponse(text, response.code, cameraHost)
         }
     }
 
@@ -53,8 +117,11 @@ class DlnaClient(
         page: Int,
         pageSize: Int = CameraPaging.DEFAULT_PAGE_SIZE,
         knownTotal: Int? = null,
+        minimumTotal: Int = 0,
+        renew: (suspend () -> Unit)? = null,
     ): CameraPageResult = withContext(Dispatchers.IO) {
-        val total = knownTotal ?: probeTotalMatches(controlUrl)
+        val reported = knownTotal ?: window(controlUrl, 0, 1, renew).let { maxOf(it.totalMatches, it.numberReturned) }
+        val total = maxOf(reported, minimumTotal)
         val range = CameraPaging.reverseRange(totalMatches = total, page = page, pageSize = pageSize)
         if (range.requestCount <= 0) {
             return@withContext CameraPageResult(
@@ -65,10 +132,32 @@ class DlnaClient(
                 items = emptyList(),
             )
         }
-        val rawPage = browse(controlUrl, startIndex = range.startIndex, count = range.requestCount)
-        val effectiveTotal = rawPage.totalMatches.coerceAtLeast(total)
+        val items = linkedMapOf<String, MediaItem>()
+        var effectiveTotal = total
+        var consumed = 0
+        while (consumed < range.requestCount) {
+            val remaining = range.requestCount - consumed
+            val requested = minOf(remaining, Gx85Defaults.PAGE_SIZE)
+            val start = range.startIndex + consumed
+            val chunk = window(controlUrl, start, requested, renew)
+            effectiveTotal = maxOf(effectiveTotal, chunk.totalMatches)
+            val before = items.size
+            val oversized = maxOf(chunk.numberReturned, chunk.items.size) > requested
+            if (oversized && start + requested == total && total > requested) {
+                // Oversized Sync tail responses can repeat older items. Re-read
+                // the final full window and retain only the requested newest rows.
+                val width = minOf(total, Gx85Defaults.PAGE_SIZE)
+                val tail = window(controlUrl, total - width, width, renew)
+                (tail.items + chunk.items).distinctBy { it.id }.sortedByDescending { it.sortKey }
+                    .take(requested).forEach { items[it.id] = it }
+            } else {
+                chunk.items.take(requested).forEach { items[it.id] = it }
+            }
+            if (chunk.numberReturned <= 0 || (chunk.items.isNotEmpty() && items.size == before)) break
+            consumed += chunk.numberReturned.coerceAtMost(remaining)
+        }
         val effectivePages = CameraPaging.reverseRange(effectiveTotal, range.clampedPage, pageSize).totalPages
-        val sortedItems = rawPage.items.sortedByDescending { it.sortKey }
+        val sortedItems = items.values.sortedByDescending { it.sortKey }
         CameraPageResult(
             page = range.clampedPage,
             pageSize = pageSize,
@@ -78,18 +167,19 @@ class DlnaClient(
         )
     }
 
-    suspend fun browseAll(controlUrl: String): BrowseResult = withContext(Dispatchers.IO) {
+    suspend fun browseAll(controlUrl: String, renew: (suspend () -> Unit)? = null): BrowseResult = withContext(Dispatchers.IO) {
         val byId = LinkedHashMap<String, MediaItem>()
         var startIndex = 0
         var totalMatches = 0
         var pageCount = 0
         while (pageCount < MAX_PAGES) {
-            val page = browse(controlUrl, startIndex, Gx85Defaults.PAGE_SIZE)
+            val page = window(controlUrl, startIndex, Gx85Defaults.PAGE_SIZE, renew)
             totalMatches = page.totalMatches.coerceAtLeast(totalMatches)
+            val before = byId.size
             for (item in page.items) {
                 byId[item.id] = item
             }
-            if (page.numberReturned <= 0 || page.items.isEmpty()) break
+            if (page.numberReturned <= 0 || byId.size == before) break
             startIndex += page.numberReturned
             if (totalMatches > 0 && startIndex >= totalMatches) break
             pageCount++

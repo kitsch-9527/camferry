@@ -160,7 +160,7 @@ fun FolderAlbum(container: AppContainer, session: Session) {
         CameraPicker(
             container,
             photos,
-            session.origin.display.takeIf { matches && connectionError == null && !reconnecting },
+            session.cameraLabel.takeIf { matches && connectionError == null && !reconnecting },
             page.total,
             currentPage == null || model.loading || reconnecting,
             when {

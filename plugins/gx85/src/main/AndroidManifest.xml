@@ -2,12 +2,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <application android:usesCleartextTraffic="true" android:label="影渡 LUMIX GX85" android:allowBackup="false" android:fullBackupContent="false"
+    <application android:usesCleartextTraffic="true" android:label="影渡 Panasonic LUMIX" android:allowBackup="false" android:fullBackupContent="false"
         android:icon="@drawable/ic_camera_provider" android:dataExtractionRules="@xml/data_extraction_rules">
         <meta-data android:name="camferry.autoConnect" android:value="true"/>
         <meta-data android:name="camferry.switch.officialSession" android:value="官方兼容模式"/>
         <meta-data android:name="camferry.model" android:value="DMC-GX85"/>
-        <meta-data android:name="camferry.label" android:value="Panasonic GX85"/>
+        <meta-data android:name="camferry.label" android:value="Panasonic LUMIX"/>
         <meta-data android:name="camferry.defaultAddress" android:value="192.168.54.1"/>
         <meta-data android:name="camferry.addressKind" android:value="IPV4"/>
         <meta-data android:name="camferry.minApi" android:value="1"/>

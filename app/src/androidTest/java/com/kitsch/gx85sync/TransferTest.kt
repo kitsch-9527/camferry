@@ -256,7 +256,7 @@ class TransferTest {
     @Test fun ezShareClient() = runBlocking { ez(false) }
     @Test fun ezShareCgi() = runBlocking { ez(true) }
 
-    @Test fun gx85RecordedPages() = runBlocking {
+    private suspend fun wifiAddress(): InetAddress {
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
         // A cold emulator may finish booting before wlan0 acquires an IPv4 address.
         val ready = CompletableDeferred<java.net.InetAddress>()
@@ -273,6 +273,77 @@ class TransferTest {
         } finally {
             cm.unregisterNetworkCallback(callback)
         }
+        return ip
+    }
+
+    @Test fun lumixPairedShotsKeepEveryFileAcrossPages() = runBlocking {
+        val ip = wifiAddress()
+        val address = requireNotNull(ip.hostAddress)
+        val profile = host.components.profile(PREFIX + "gx85")
+        val settings = host.settingsStore
+        val previous = settings.option(profile, "officialSession").first()
+        val starts = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val ids = (1000001..1000320).map { it.toString() }
+        MockWebServer().use { web ->
+            web.start(ip, 60606)
+            web.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path!!.endsWith("ddd")) return MockResponse().setBody(
+                        "<root><device><manufacturer>Panasonic</manufacturer><modelNumber>DC-S5</modelNumber></device></root>")
+                    if (request.method != "POST") return MockResponse().setResponseCode(404)
+                    val body = request.body.readUtf8()
+                    fun value(tag: String) = body.substringAfter("<$tag>").substringBefore("</$tag>").toInt()
+                    val start = value("StartingIndex")
+                    val count = value("RequestedCount")
+                    if (count > 1) starts.add(start)
+                    val groups = ids.drop(start).take(count)
+                    val data = groups.joinToString("") { id ->
+                        """<item id="$id">
+                        <res protocolInfo="http-get:*:image/jpeg;PANASONIC.COM_PN=CAM_RAW_JPG">/DO$id.JPG</res>
+                        <res protocolInfo="http-get:*:application/octet-stream;PANASONIC.COM_PN=CAM_RAW">/DO$id.RW2</res>
+                        <res protocolInfo="http-get:*:image/jpeg;PANASONIC.COM_PN=CAM_TN">/DT$id.JPG</res>
+                        </item>"""
+                    }
+                    return MockResponse().setBody("""<BrowseResponse>
+                        <Result><![CDATA[<DIDL-Lite>$data</DIDL-Lite>]]></Result>
+                        <NumberReturned>${groups.size}</NumberReturned><TotalMatches>320</TotalMatches>
+                        </BrowseResponse>""")
+                }
+            }
+            try {
+                settings.setOption(profile, false, "officialSession")
+                val adapter = ProviderAdapter(profile.plugin, app.contentResolver, host.components, app,
+                    settings = settings)
+                adapter.connect(address).use { session ->
+                    assertEquals("LUMIX · DC-S5", session.cameraLabel)
+                    for (limit in listOf(30, 50)) {
+                        starts.clear()
+                        val browser = MediaRepository(session, limit)
+                        var page = browser.load()
+                        while (page.next != null) page = browser.load(more = true)
+                        assertEquals(320, page.total)
+                        assertEquals(ids.reversed(), page.media.map { it.assets.first().key.objectId })
+                        val files = page.media.flatMap { it.importable() }
+                        assertEquals(640, files.map { it.key }.distinct().size)
+                        assertEquals(mapOf("JPG" to 320, "RW2" to 320), files.groupingBy { it.deliveredFormat }.eachCount())
+                        val photos = page.media.map { media ->
+                            com.kitsch.gx85sync.ui.Photo(media, media.assets.first().key.mediaId(),
+                                media.title, null, null, null, media.importable().mapNotNull { it.importType() }.toSet())
+                        }
+                        val plan = com.kitsch.gx85sync.ui.ImportPlan(photos,
+                            com.kitsch.gx85sync.protocol.DownloadFormat.JPG_AND_RAW)
+                        assertEquals(640, plan.pendingFiles.size)
+                        assertEquals((320 - limit downTo 1 step limit).toList() + 0, starts.toList())
+                    }
+                }
+            } finally {
+                settings.setOption(profile, previous, "officialSession")
+            }
+        }
+    }
+
+    @Test fun gx85RecordedPages() = runBlocking {
+        val ip = wifiAddress()
         val address = requireNotNull(ip.hostAddress)
         fun fixture(name: String) = instrumentation.context.assets.open("gx85/$name.xml")
             .bufferedReader().use { it.readText() }.replace("192.168.54.1:60606","$address:60606").replace("192.168.54.1:50001","$address:60606")
@@ -299,6 +370,8 @@ class TransferTest {
                 assertSame(session, host.sessions.active.value)
                 assertEquals(IdentityScope.DEVICE_ONLY, session.identityScope)
                 assertTrue(Capability.DIRECT_HTTP in session.capabilities)
+                assertEquals("LUMIX · DMC-GX85", session.cameraLabel)
+                assertEquals("DMC-GX85", session.origin.model)
                 val page = session.list("", null, MAX_PAGE_SIZE)
                 assertEquals(page.total, session.collectionState("")?.total)
                 assertNotNull(page.next)

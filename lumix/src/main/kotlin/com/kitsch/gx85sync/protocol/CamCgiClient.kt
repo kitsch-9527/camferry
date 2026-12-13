@@ -18,7 +18,7 @@ data class AccCtrlResponse(
         get() = tokens.firstOrNull()?.trim()?.lowercase().orEmpty()
 
     val isOk: Boolean
-        get() = result == "ok"
+        get() = result in setOf("ok", "upload_bt", "transfer")
 
     val isPending: Boolean
         get() = result == "ok_under_research" || result == "ok_under_research_no_msg"
@@ -49,16 +49,70 @@ class CamCgiClient(
 ) {
     internal var access: CameraAccess? = null
 
+    internal var modern = false
+    private var challenge: Int? = null
+
+    internal suspend fun beginApproval(camCgiUrl: String, sync: Boolean) {
+        modern = sync
+        challenge = null
+        if (!sync) return
+        val probe = camCgiUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("mode", "accctrl").addQueryParameter("type", "req_acc_g").build()
+        repeat(2) { attempt ->
+            val fields = try {
+                get(probe).trim().split(',')
+            } catch (e: CameraHttpException) {
+                if (e.statusCode !in listOf(400, 404, 405, 501)) throw e
+                return
+            } catch (e: java.io.IOException) {
+                if (attempt == 1) throw e
+                emptyList()
+            }
+            if (fields.firstOrNull()?.trim() == "ok") {
+                challenge = fields.getOrNull(1)?.trim()?.toUIntOrNull(16)?.toInt()
+                if (challenge != null) return
+            }
+            if (fields.firstOrNull()?.trim() in listOf("err_non_support", "err_param")) return
+            if (attempt == 0) delay(120)
+        }
+    }
+
+    internal suspend fun contentTotal(base: String): Int {
+        val xml = try {
+            get("$base?mode=get_content_info".toHttpUrl())
+        } catch (_: CameraHttpException) {
+            return 0
+        } catch (_: java.io.IOException) {
+            return 0
+        }
+        return Regex("""<total_content_number>\s*([0-9]{1,7})\s*</total_content_number>""")
+            .find(xml)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+
+    internal suspend fun warmUp(base: String) {
+        for (query in listOf("mode=getinfo&type=capability", "mode=getstate", "mode=getinfo&type=curmenu")) {
+            try {
+                get("$base?$query".toHttpUrl())
+            } catch (e: CameraHttpException) {
+                if (e.statusCode == 401 || e.statusCode == 403) throw e
+            } catch (_: java.io.IOException) {
+                // Optional metadata must not prevent an otherwise valid Browse.
+                break
+            }
+        }
+    }
+
     suspend fun requestAccess(
         camCgiUrl: String,
         uuid: String,
         name: String,
     ): AccCtrlResponse = withContext(Dispatchers.IO) {
+        val key = challenge
         val url = camCgiUrl.toHttpUrl().newBuilder()
             .addQueryParameter("mode", "accctrl")
-            .addQueryParameter("type", "req_acc")
-            .addQueryParameter("value", uuid)
-            .addQueryParameter("value2", name)
+            .addQueryParameter("type", if (key == null) "req_acc" else "req_acc_e")
+            .addQueryParameter("value", if (key == null) uuid else encodeApproval(uuid, key))
+            .addQueryParameter("value2", if (key == null) name else encodeApproval("CamFerry", key))
             .build()
         parseAccCtrl(get(url))
     }
@@ -83,7 +137,8 @@ class CamCgiClient(
 
     suspend fun playMode(camCgiUrl: String): CamCgiResult = withContext(Dispatchers.IO) {
         var last = CamCgiResult("", "")
-        repeat(5) { attempt ->
+        val attempts = if (modern) 3 else 5
+        repeat(attempts) { attempt ->
             val url = camCgiUrl.toHttpUrl().newBuilder()
                 .addQueryParameter("mode", "camcmd")
                 .addQueryParameter("value", "playmode")
@@ -95,7 +150,7 @@ class CamCgiClient(
             if (parsed.result !in setOf("err_busy", "err_reject")) {
                 return@withContext parsed
             }
-            delay(1000)
+            if (attempt + 1 < attempts) delay(if (modern) 1200 else 1000)
         }
         last
     }
@@ -115,7 +170,7 @@ class CamCgiClient(
     private suspend fun get(url: HttpUrl): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", Http.UA_DOWNLOAD)
+            .header("User-Agent", if (modern) "Panasonic Android/1 DM-CP" else Http.UA_DOWNLOAD)
             .get()
             .build()
         http.cameraCall(request, access).execute().use { response ->

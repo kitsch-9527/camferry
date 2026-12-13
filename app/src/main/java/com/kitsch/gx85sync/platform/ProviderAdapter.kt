@@ -39,7 +39,9 @@ class ProviderAdapter(
                 declared != null && (0 until declared.length()).any { declared.optString(it) == capability.name }
             }
             return RemoteSession(source.scoped(scope, token), token, scope, profile.origin,
-                capabilities, profile.networkHost(address))
+                capabilities, profile.networkHost(address),
+                response.optString("cameraLabel").takeIf { !response.isNull("cameraLabel") &&
+                    it.isNotBlank() && it.length <= 64 && it.none(Char::isISOControl) } ?: profile.origin.display)
         } catch (error: Exception) {
             runCatching { request("close", Bundle().apply { putString("session", token) }) }
             throw error
@@ -64,6 +66,7 @@ class ProviderAdapter(
         override val origin: PhotoOrigin,
         override val capabilities: Set<Capability>,
         private val host: String?,
+        override val cameraLabel: String,
     ) : Session {
         @Volatile private var closed = false
         private val cache = OriginalPreviewCache(photoCache)

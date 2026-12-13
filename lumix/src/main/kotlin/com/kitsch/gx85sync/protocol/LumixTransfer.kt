@@ -44,3 +44,42 @@ fun parseCameraDateTime(header: String?): Long? {
     }
     return runCatching { formatter.parse(cleaned)?.time }.getOrNull()
 }
+
+// Sync bodies can reset pooled clients on the media port. Keep each grant on one
+// unproxied request to the approved camera, with no redirects or transparent gzip.
+fun openSyncPhoto(
+    url: String, host: String, access: CameraAccess?, onRotation: ((String?) -> Unit)? = null,
+): Transfer {
+    val target = Request.Builder().url(url).build().url
+    require(target.scheme == "http" && target.host == host && target.username.isEmpty() && target.password.isEmpty())
+    require(access == null || access.host == host)
+    val connection = target.toUrl().openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+    try {
+        connection.apply {
+            instanceFollowRedirects = false
+            useCaches = false
+            connectTimeout = 5000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", Http.UA_BROWSE)
+            setRequestProperty("Accept-Encoding", "identity")
+            setRequestProperty("Accept", "*/*")
+            setRequestProperty("Connection", "close")
+            if (access != null) setRequestProperty("X-SESSION_ID", access.id)
+        }
+        val status = connection.responseCode
+        if (status != 200) throw CameraHttpException(status, "原片 HTTP $status")
+        val total = connection.getHeaderField("X-FILE_SIZE")?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+            ?: connection.contentLengthLong.takeIf { it >= 0 }
+        onRotation?.invoke(connection.getHeaderField("X-ROTATE_INFO"))
+        val date = parseCameraDateTime(connection.getHeaderField("X-REC_DATE_TIME"))
+        val stream = object : java.io.FilterInputStream(connection.inputStream) {
+            override fun close() {
+                try { super.close() } finally { connection.disconnect() }
+            }
+        }
+        return Transfer(stream, 0, total, date)
+    } catch (failure: Exception) {
+        connection.disconnect()
+        throw failure
+    }
+}

@@ -4,6 +4,8 @@ import com.kitsch.gx85sync.core.AppLog
 import com.kitsch.gx85sync.net.Http
 import com.kitsch.gx85sync.net.SsdpClient
 import com.kitsch.gx85sync.protocol.AccCtrlResponse
+import com.kitsch.gx85sync.protocol.prefersSync
+import kotlinx.coroutines.CancellationException
 import com.kitsch.gx85sync.protocol.BrowseResult
 import com.kitsch.gx85sync.protocol.CamCgiClient
 import com.kitsch.gx85sync.protocol.CameraAccess
@@ -48,11 +50,14 @@ class CameraRepository(
             dlnaClient.access = value
         }
 
+    val requiresFileGrant get() = sessionActive && camCgiClient.modern
+    private var sessionName = ""
     private var sessionActive = false
     private var sessionUuid: String? = null
 
     suspend fun connect(cameraIp: String): CameraInfo = withContext(Dispatchers.IO) {
         releaseSession()
+        dlnaClient.reset(cameraIp)
         val network = network(cameraIp)
         if (!network.connected) {
             throw NoCameraNetworkException(
@@ -83,6 +88,7 @@ class CameraRepository(
         )
 
         for (url in candidates) {
+            if (runCatching { java.net.URI(url).host }.getOrNull() != cameraIp) continue
             AppLog.d("Camera", "获取描述: $url")
             val xml = runCatching { httpGet(url) }
                 .onFailure { AppLog.w("Camera", "描述请求失败 $url: ${it.message}") }
@@ -92,6 +98,7 @@ class CameraRepository(
                 .onFailure { AppLog.w("Camera", "描述解析失败 $url: ${it.message}") }
                 .getOrNull()
                 ?: continue
+            if (runCatching { java.net.URI(info.cdsControlUrl).host }.getOrNull() != cameraIp) continue
             _camera.value = info
             AppLog.d(
                 "Camera",
@@ -114,6 +121,7 @@ class CameraRepository(
         uuid: String,
         name: String,
     ): Boolean = withContext(Dispatchers.IO) {
+        require(camera == _camera.value)
         val camCgiUrl = camCgiUrl(camera)
         if (sessionActive) {
             val oldUuid = sessionUuid
@@ -130,7 +138,14 @@ class CameraRepository(
             message = "正在请求相机访问权限…",
         )
         val first = try {
-            camCgiClient.requestAccess(camCgiUrl, uuid, name)
+            camCgiClient.beginApproval(camCgiUrl, camera.prefersSync)
+            val initial = camCgiClient.requestAccess(camCgiUrl, uuid, name)
+            if (!camera.prefersSync && initial.result == "err_param") {
+                camCgiClient.beginApproval(camCgiUrl, true)
+                camCgiClient.requestAccess(camCgiUrl, uuid, name)
+            } else initial
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Exception) {
             failSession("请求相机访问权限失败：${error.message}")
             return@withContext false
@@ -147,23 +162,25 @@ class CameraRepository(
             )
             return@withContext false
         }
-        if (!first.isOk && !first.isPending) {
+        if (!first.isOk && !first.isPending && first.result != "err_busy") {
             failSession(accCtrlErrorMessage(first))
             return@withContext false
         }
 
         var response = first
-        if (response.isPending) {
+        if (response.isPending || response.result == "err_busy") {
             _session.value = SessionStatus(
                 phase = SessionPhase.WAITING_CONFIRM,
                 message = "请在相机屏幕上按“允许/OK”确认连接",
                 usecase = response.usecase,
             )
             var elapsed = 0
-            while (response.isPending && elapsed < 60) {
+            while ((response.isPending || response.result == "err_busy") && elapsed < 120) {
                 delay(1000)
                 response = try {
                     camCgiClient.requestAccess(camCgiUrl, uuid, name)
+                } catch (cancel: CancellationException) {
+                    throw cancel
                 } catch (error: Exception) {
                     failSession("等待相机确认时出错：${error.message}")
                     return@withContext false
@@ -181,7 +198,7 @@ class CameraRepository(
                 )
             } else {
                 failSession(
-                    if (response.isPending) {
+                    if (response.isPending || response.result == "err_busy") {
                         "等待相机确认超时。请在相机屏幕上按“允许/OK”后重试。"
                     } else {
                         accCtrlErrorMessage(response)
@@ -194,6 +211,7 @@ class CameraRepository(
         access = response.sessionId?.let { CameraAccess(camera.host, it) }
         sessionActive = true
         sessionUuid = uuid
+        sessionName = name
         _session.value = SessionStatus(
             phase = SessionPhase.READY,
             message = "官方 App 模式已连接",
@@ -201,7 +219,9 @@ class CameraRepository(
         )
         AppLog.d("AccCtrl", "access granted, usecase=${response.usecase} mode=${response.accessMode}")
 
-        val play = runCatching { camCgiClient.playMode(camCgiUrl) }.getOrNull()
+        if (requiresFileGrant) camCgiClient.warmUp(camCgiUrl)
+        val play = tryPlayback(camCgiUrl)
+        if (requiresFileGrant) dlnaClient.announce(camera.cdsControlUrl)
         AppLog.d("AccCtrl", "playmode -> ${play?.result}")
         if (play?.isOk == true) {
             _session.value = SessionStatus(
@@ -213,9 +233,47 @@ class CameraRepository(
         true
     }
 
+    private suspend fun tryPlayback(url: String) = try {
+        camCgiClient.playMode(url)
+    } catch (_: CameraHttpException) {
+        null
+    } catch (_: java.io.IOException) {
+        null
+    }
+
+    // A Sync file grant belongs to one GET. Do not cancel the existing approval
+    // between files or cache the refreshed header in the host's batch plan.
+    private suspend fun renew(current: CameraInfo) {
+        val uuid = checkNotNull(sessionUuid)
+        val url = camCgiUrl(current)
+        access = null
+        camCgiClient.beginApproval(url, true)
+        var reply = camCgiClient.requestAccess(url, uuid, sessionName)
+        for (attempt in 1..3) {
+            if (reply.result != "err_busy" && !reply.isPending) break
+            delay(500)
+            reply = camCgiClient.requestAccess(url, uuid, sessionName)
+        }
+        if (!reply.isOk) throw CameraHttpException(403, if (reply.isPending)
+            "请在相机上确认访问后重试" else accCtrlErrorMessage(reply))
+        access = reply.sessionId?.let { CameraAccess(current.host, it) }
+        camCgiClient.warmUp(url)
+        // Some cameras allow Browse while reporting err_busy for playmode.
+        tryPlayback(url)
+    }
+
+    suspend fun prepareFile() {
+        if (!requiresFileGrant) return
+        val current = checkNotNull(camera.value)
+        if (!network(current.host).connected) throw NoCameraNetworkException("相机 Wi-Fi 已断开")
+        renew(current)
+        dlnaClient.probeTotalMatches(current.cdsControlUrl)
+    }
+
     // Idle checks must never change camera mode or release an active session.
     suspend fun probeTotalMatches(): Int = withCameraBrowseRetry(recoverPlayback = false) { current ->
-        dlnaClient.probeTotalMatches(current.cdsControlUrl)
+        val reported = dlnaClient.probeTotalMatches(current.cdsControlUrl)
+        if (requiresFileGrant) maxOf(reported, camCgiClient.contentTotal(camCgiUrl(current))) else reported
     }
 
     suspend fun browseLatestPage(
@@ -228,11 +286,14 @@ class CameraRepository(
             page = page,
             pageSize = pageSize,
             knownTotal = knownTotal,
+            renew = if (requiresFileGrant) ({ renew(current) }) else null,
+            minimumTotal = if (requiresFileGrant && knownTotal == null)
+                camCgiClient.contentTotal(camCgiUrl(current)) else 0,
         )
     }
 
     suspend fun browseAll(): BrowseResult = withCameraBrowseRetry { current ->
-        dlnaClient.browseAll(current.cdsControlUrl)
+        dlnaClient.browseAll(current.cdsControlUrl, if (requiresFileGrant) ({ renew(current) }) else null)
     }
 
     private suspend fun <T> withCameraBrowseRetry(
@@ -251,7 +312,7 @@ class CameraRepository(
         } catch (firstError: PlaybackRequiredException) {
             if (!recoverPlayback) throw firstError
             AppLog.w("Camera", "Browse 返回 701，尝试 playmode")
-            val play = runCatching { camCgiClient.playMode(camCgiUrl(current)) }.getOrNull()
+            val play = tryPlayback(camCgiUrl(current))
             AppLog.d("Camera", "playmode -> ${play?.result}")
             if (play?.isOk == true) {
                 delay(800)
@@ -277,6 +338,7 @@ class CameraRepository(
         }
         sessionActive = false
         sessionUuid = null
+        sessionName = ""
         access = null
         _session.value = SessionStatus()
     }
@@ -290,6 +352,7 @@ class CameraRepository(
         AppLog.w("AccCtrl", message)
         sessionActive = false
         sessionUuid = null
+        sessionName = ""
         access = null
         _session.value = SessionStatus(
             phase = SessionPhase.FAILED,
@@ -316,7 +379,7 @@ class CameraRepository(
             .header("User-Agent", Http.UA_APP)
             .get()
             .build()
-        http.newCall(request).execute().use { response ->
+        http.newBuilder().followRedirects(false).build().newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw CameraHttpException(response.code, "GET $url -> HTTP ${response.code}")
             }

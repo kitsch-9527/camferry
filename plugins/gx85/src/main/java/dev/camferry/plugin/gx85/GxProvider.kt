@@ -34,7 +34,7 @@ class GxProvider : ContentProvider() {
     private val previews = Executors.newSingleThreadExecutor()
     private val originals = Executors.newSingleThreadExecutor()
     private val items = mutableMapOf<String, MediaItem>()
-    private var token = ""
+    @Volatile private var token = ""
     private var device = ""
 
     private fun wifi(ip: String): android.net.Network? {
@@ -56,6 +56,7 @@ class GxProvider : ContentProvider() {
                 when (method) {
                     "list" -> list(args)
                     "original" -> {
+                        check(!engine.requiresFileGrant)
                         val id = requireNotNull(args.getString("id"))
                         if (id !in items) engine.browseAll().items.forEach { items[it.id] = it }
                         val item = items[id]
@@ -122,13 +123,16 @@ class GxProvider : ContentProvider() {
                 val ready = engine.startOfficialSession(camera,uuid,Build.MODEL)
                 check(ready || engine.session.value.phase == SessionPhase.SKIPPED) { engine.session.value.message }
             }
-            device = requireNotNull(camera.udn ?: camera.friendlyName)
+            val capabilities = mutableListOf("BOUND_TRANSFER", "DIRECTORY_STATE", "ESTIMATED_SIZE")
+            if (!engine.requiresFileGrant) capabilities.add("DIRECT_HTTP")
+            device = camera.udn ?: camera.friendlyName ?: camera.displayName
             token = UUID.randomUUID().toString()
             return JSONObject().put("session",token).put("device",device).put("storage","card")
                 .put("name",camera.friendlyName).put("model",camera.displayName)
+                .put("cameraLabel", "LUMIX · ${camera.modelNumber ?: camera.modelName ?: "Panasonic"}")
                 .put("firmware",camera.firmware).put("category",camera.camCategory)
                 .put("identityScope","DEVICE_ONLY")
-                .put("capabilities", JSONArray(listOf("DIRECT_HTTP","BOUND_TRANSFER","DIRECTORY_STATE","ESTIMATED_SIZE")))
+                .put("capabilities", JSONArray(capabilities))
         } catch (e: Exception) {
             closeCamera()
             throw e
@@ -159,7 +163,7 @@ class GxProvider : ContentProvider() {
                     .put("previewRank", if (variant == "large") 1 else 0)
                     .put("variant",variant).put("role",role).put("format",format).put("size",size))
             }
-            item.availableTypes(DownloadFormat.JPG_AND_RAW).forEach { asset(it.extension,"ORIGINAL",it.extension,item.fileSizes[it]) }
+            item.availableTypes(DownloadFormat.JPG_AND_RAW).forEach { asset(it.extension,"ORIGINAL",it.extension,if (engine.requiresFileGrant) null else item.fileSizes[it]) }
             if (item.thumbnailUrl != null) asset("thumb","PREVIEW","JPG")
             if (item.largeThumbnailUrl != null) asset("large","PREVIEW","JPG")
             media.put(JSONObject().put("title",item.title).put("capturedAt",item.capturedAtMillis).put("id",item.id)
@@ -188,13 +192,39 @@ class GxProvider : ContentProvider() {
         })
         require(Uri.parse(url).host == engine.camera.value?.host)
         val access = engine.access
+        val session = token
+        val sync = engine.requiresFileGrant
         val pipe = ParcelFileDescriptor.createReliablePipe()
         (if (preview) previews else originals).execute {
             val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
             try {
-                if (preview) preview(url, out, access) else openLumixOriginal(url, access).use { transfer ->
-                    val count = transfer.stream.copyTo(out,65536)
-                    check(camferry.matchesTransferSize(null, transfer.total, count)) { "原片长度不符" }
+                check(session == token)
+                if (sync) {
+                    // The provider's call/list/close methods use the same monitor.
+                    // No preview or idle check can consume the grant between Browse and EOF.
+                    synchronized(this@GxProvider) {
+                        check(session == token)
+                        if (preview) {
+                            try {
+                                syncPreview(url, out)
+                            } catch (e: CameraHttpException) {
+                                if (e.statusCode != 403) throw e
+                                runBlocking { engine.prepareFile() }
+                                syncPreview(url, out)
+                            }
+                        } else {
+                            val type = DownloadFileType.valueOf(variant)
+                            runBlocking { engine.prepareFile() }
+                            val host = requireNotNull(engine.camera.value).host
+                            openSyncPhoto(url, host, engine.access).use {
+                                copyOriginal(it, item.fileSizes[type], out)
+                            }
+                        }
+                    }
+                } else if (preview) {
+                    preview(url, out, access)
+                } else {
+                    openLumixOriginal(url, access).use { copyOriginal(it, null, out) }
                 }
             } catch (error: Exception) {
                 runCatching { pipe[1].closeWithError(error.message ?: "读取失败") }
@@ -203,16 +233,32 @@ class GxProvider : ContentProvider() {
         return pipe[0]
     }
 
+    private fun copyOriginal(file: camferry.Transfer, listed: Long?, out: OutputStream) {
+        val count = file.stream.copyTo(out, 65536)
+        check(count > 0 && camferry.matchesTransferSize(null, file.total ?: listed, count)) { "原片长度不符" }
+    }
+
+    private fun syncPreview(url: String, out: OutputStream) {
+        val host = requireNotNull(engine.camera.value).host
+        var rotation: String? = null
+        openSyncPhoto(url, host, engine.access) { rotation = it }.use {
+            writePreview(it.stream, out, rotation)
+        }
+    }
+
     private fun preview(url: String, out: OutputStream, access: CameraAccess?) {
         Http.thumbnailClient.cameraCall(Request.Builder().url(url).build(), access).execute().use {
-            check(it.isSuccessful)
-            val input = requireNotNull(it.body).byteStream()
-            val degrees = when (it.header("X-ROTATE_INFO")) { "6" -> 90f; "8" -> 270f; "3" -> 180f; else -> 0f }
-            if (degrees == 0f) input.copyTo(out) else {
-                val image = requireNotNull(BitmapFactory.decodeStream(input))
-                val rotated = Bitmap.createBitmap(image,0,0,image.width,image.height,Matrix().apply { postRotate(degrees) },true)
-                check(rotated.compress(Bitmap.CompressFormat.JPEG,95,out))
-            }
+            if (it.code != 200) throw CameraHttpException(it.code, "预览 HTTP ${it.code}")
+            writePreview(it.body.byteStream(), out, it.header("X-ROTATE_INFO"))
+        }
+    }
+
+    private fun writePreview(input: java.io.InputStream, out: OutputStream, rotation: String?) {
+        val degrees = when (rotation) { "6" -> 90f; "8" -> 270f; "3" -> 180f; else -> 0f }
+        if (degrees == 0f) input.copyTo(out) else {
+            val image = requireNotNull(BitmapFactory.decodeStream(input))
+            val rotated = Bitmap.createBitmap(image,0,0,image.width,image.height,Matrix().apply { postRotate(degrees) },true)
+            check(rotated.compress(Bitmap.CompressFormat.JPEG,95,out))
         }
     }
 
