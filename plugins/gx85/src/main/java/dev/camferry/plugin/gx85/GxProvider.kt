@@ -65,9 +65,17 @@ class GxProvider : ContentProvider() {
                         val url = requireNotNull(item.urlFor(type))
                         require(Uri.parse(url).host == engine.camera.value?.host)
                         JSONObject().put("url",url).put("agent",Http.UA_DOWNLOAD)
+                            .put("cameraSession", engine.access?.id)
                             .put("lengthHeader","X-FILE_SIZE").put("dateHeader","X-REC_DATE_TIME")
                     }
-                    "probe" -> JSONObject().put("total",engine.probeTotalMatches())
+                    "probe" -> try {
+                        JSONObject().put("total", engine.probeTotalMatches())
+                    } catch (error: Exception) {
+                        // A failed idle read must not cause the host to close and reopen the camera.
+                        // The provider token is checked before dispatch, so expired sessions still propagate.
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        JSONObject().put("probeFailed", true)
+                    }
                     "close" -> {
                         closeCamera()
                         JSONObject()
@@ -120,7 +128,7 @@ class GxProvider : ContentProvider() {
                 .put("name",camera.friendlyName).put("model",camera.displayName)
                 .put("firmware",camera.firmware).put("category",camera.camCategory)
                 .put("identityScope","DEVICE_ONLY")
-                .put("capabilities", JSONArray(listOf("DIRECT_HTTP","BOUND_TRANSFER","DIRECTORY_STATE")))
+                .put("capabilities", JSONArray(listOf("DIRECT_HTTP","BOUND_TRANSFER","DIRECTORY_STATE","ESTIMATED_SIZE")))
         } catch (e: Exception) {
             closeCamera()
             throw e
@@ -133,7 +141,17 @@ class GxProvider : ContentProvider() {
         val page = args.getString("cursor")?.toInt() ?: 1
         val result = engine.browseLatestPage(page, limit.coerceAtMost(100), args.getInt("total",-1).takeIf { it >= 0 })
         val media = JSONArray()
+        val host = requireNotNull(engine.camera.value).host
+        var previewCount = 0
+        var previewMismatch = 0
+        var originalMismatch = 0
         for (item in result.items) {
+            val previews = listOfNotNull(item.thumbnailUrl, item.largeThumbnailUrl).distinct()
+            if (previews.isNotEmpty()) previewCount++
+            if (previews.any { Uri.parse(it).host != host }) previewMismatch++
+            if (item.availableTypes(DownloadFormat.JPG_AND_RAW).any {
+                    item.urlFor(it)?.let { url -> Uri.parse(url).host != host } == true
+                }) originalMismatch++
             items[item.id] = item
             val assets = JSONArray()
             fun asset(variant: String, role: String, format: String, size: Long? = null) {
@@ -148,6 +166,8 @@ class GxProvider : ContentProvider() {
                 .put("generation",item.generation).put("kind","PHOTO").put("assets",assets))
         }
         return JSONObject().put("folders",JSONArray()).put("items",media).put("total",result.totalMatches)
+            .put("previewCount", previewCount).put("previewMismatch", previewMismatch)
+            .put("originalMismatch", originalMismatch)
             .put("page",result.page).put("pages",result.totalPages)
             .put("next", if (result.page < result.totalPages) (result.page+1).toString() else null)
     }
@@ -167,11 +187,12 @@ class GxProvider : ContentProvider() {
             else -> item.urlFor(DownloadFileType.valueOf(variant))
         })
         require(Uri.parse(url).host == engine.camera.value?.host)
+        val access = engine.access
         val pipe = ParcelFileDescriptor.createReliablePipe()
         (if (preview) previews else originals).execute {
             val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
             try {
-                if (preview) preview(url,out) else openLumixOriginal(url).use { transfer ->
+                if (preview) preview(url, out, access) else openLumixOriginal(url, access).use { transfer ->
                     val count = transfer.stream.copyTo(out,65536)
                     check(camferry.matchesTransferSize(null, transfer.total, count)) { "原片长度不符" }
                 }
@@ -182,8 +203,8 @@ class GxProvider : ContentProvider() {
         return pipe[0]
     }
 
-    private fun preview(url: String, out: OutputStream) {
-        Http.thumbnailClient.newCall(Request.Builder().url(url).build()).execute().use {
+    private fun preview(url: String, out: OutputStream, access: CameraAccess?) {
+        Http.thumbnailClient.cameraCall(Request.Builder().url(url).build(), access).execute().use {
             check(it.isSuccessful)
             val input = requireNotNull(it.body).byteStream()
             val degrees = when (it.header("X-ROTATE_INFO")) { "6" -> 90f; "8" -> 270f; "3" -> 180f; else -> 0f }

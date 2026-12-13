@@ -23,6 +23,9 @@ data class AccCtrlResponse(
     val isPending: Boolean
         get() = result == "ok_under_research" || result == "ok_under_research_no_msg"
 
+    val sessionId: String?
+        get() = tokens.getOrNull(4)?.trim()?.takeIf { isOk && it.length in 1..256 && it.all { c -> c in '!'..'~' } }
+
     val cameraSsid: String?
         get() = tokens.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -44,6 +47,8 @@ data class CamCgiResult(
 class CamCgiClient(
     private val http: OkHttpClient = Http.client,
 ) {
+    internal var access: CameraAccess? = null
+
     suspend fun requestAccess(
         camCgiUrl: String,
         uuid: String,
@@ -113,7 +118,7 @@ class CamCgiClient(
             .header("User-Agent", Http.UA_DOWNLOAD)
             .get()
             .build()
-        http.newCall(request).execute().use { response ->
+        http.cameraCall(request, access).execute().use { response ->
             val body = response.body.string()
             AppLog.d("CamCgi", "${url.encodedPath} -> HTTP ${response.code}")
             if (!response.isSuccessful) {

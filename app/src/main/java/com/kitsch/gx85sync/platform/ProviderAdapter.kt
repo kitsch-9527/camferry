@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.Bundle
 import camferry.*
+import com.kitsch.gx85sync.core.AppLog
 import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 
@@ -85,6 +86,10 @@ class ProviderAdapter(
                 putString("session", sessionId)
                 putString("folder", folder)
             })
+            if (state.optBoolean("probeFailed")) {
+                AppLog.w("Album", "目录探测失败，保留连接")
+                return CollectionState(null, null)
+            }
             return CollectionState(state.optInt("total", -1).takeIf { it >= 0 },
                 state.optString("revision").takeIf { !state.isNull("revision") && it.isNotBlank() })
         }
@@ -126,6 +131,14 @@ class ProviderAdapter(
             val folders = page.getJSONArray("folders")
             val items = page.getJSONArray("items")
             require(items.length() + folders.length() <= limit)
+            if (page.has("previewCount")) {
+                val count = page.optInt("previewCount")
+                val previews = page.optInt("previewMismatch")
+                val originals = page.optInt("originalMismatch")
+                if (listOf(count, previews, originals).all { it in 0..items.length() }) {
+                    AppLog.d("Album", "资源 条目=${items.length()} 有预览=$count 预览地址异常=$previews 原片地址异常=$originals")
+                }
+            }
             return Page(
                 List(folders.length()) { index ->
                     val entry = folders.getJSONObject(index)
@@ -167,7 +180,8 @@ class ProviderAdapter(
             if (plan != null && network != null && host != null) {
                 return NetworkOriginal.open(network.socketFactory, host, plan.getString("url"),
                     plan.optString("agent", "CamFerry"), plan.optString("lengthHeader", "Content-Length"),
-                    plan.optString("dateHeader", "Date"))
+                    plan.optString("dateHeader", "Date"),
+                    plan.optString("cameraSession").takeIf { !plan.isNull("cameraSession") })
             }
             val uri = base.buildUpon().appendPath("asset").appendQueryParameter("session", sessionId)
                 .appendQueryParameter("folder", key.folder).appendQueryParameter("id", key.objectId)

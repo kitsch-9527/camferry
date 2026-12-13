@@ -14,6 +14,8 @@ class DlnaClient(
     private val http: OkHttpClient,
     private val didlParser: DidlParser = DidlParser(),
 ) {
+    internal var access: CameraAccess? = null
+
     suspend fun browse(
         controlUrl: String,
         startIndex: Int,
@@ -29,7 +31,7 @@ class DlnaClient(
             .post(body.toRequestBody("text/xml; charset=utf-8".toMediaType()))
             .build()
         AppLog.d("DLNA", "Browse start=$startIndex count=$count -> $controlUrl")
-        http.newCall(request).execute().use { response ->
+        http.cameraCall(request, access).execute().use { response ->
             val text = response.body.string()
             AppLog.d("DLNA", "Browse HTTP ${response.code}, ${text.length} chars")
             val hasFault = text.contains("Fault", ignoreCase = true) ||

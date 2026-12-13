@@ -98,7 +98,7 @@ fun Asset.canImport(): Boolean = importType() != null
 
 fun Media.importable(): List<Asset> = if (kind == Kind.PHOTO) assets.filter { it.canImport() } else emptyList()
 
-enum class Capability { DIRECTORY_STATE, DIRECT_HTTP, BOUND_TRANSFER, IMPORT_EVENTS }
+enum class Capability { DIRECTORY_STATE, DIRECT_HTTP, BOUND_TRANSFER, IMPORT_EVENTS, ESTIMATED_SIZE }
 data class CollectionState(val total: Int?, val revision: String? = null)
 
 enum class ImportEvent { START, PROGRESS, COMPLETE, FAILED, CANCELLED }

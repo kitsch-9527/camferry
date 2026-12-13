@@ -29,6 +29,16 @@ internal data class SessionPreview(val session: Session, val asset: Asset) {
     object Factory : Fetcher.Factory<SessionPreview> {
         override fun create(data: SessionPreview, options: Options, imageLoader: ImageLoader) =
             Fetcher {
+                try {
+                    fetchPreview(data, options)
+                } catch (error: Exception) {
+                    if (error !is kotlinx.coroutines.CancellationException)
+                        com.kitsch.gx85sync.core.logReadFailure(true, error)
+                    throw error
+                }
+            }
+
+        private suspend fun fetchPreview(data: SessionPreview, options: Options) =
                 withContext(Dispatchers.IO) {
                     val transfer = data.session.open(data.asset.key, 0)
                     if (transfer.stream is java.io.FileInputStream) {
@@ -48,6 +58,5 @@ internal data class SessionPreview(val session: Session, val asset: Asset) {
                     }
                     SourceResult(ImageSource(bytes, options.context), "image/jpeg", DataSource.NETWORK)
                 }
-            }
     }
 }

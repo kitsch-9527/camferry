@@ -7,9 +7,23 @@ import java.util.TimeZone
 import com.kitsch.gx85sync.net.Http
 import okhttp3.Request
 
-fun openLumixOriginal(url: String): Transfer {
+class CameraAccess(val host: String, val id: String)
+
+// Only the selected camera may receive the optional approval token.
+fun okhttp3.OkHttpClient.cameraCall(request: Request, access: CameraAccess?): okhttp3.Call {
+    val url = request.url
+    val builder = request.newBuilder()
+        .header("Accept-Encoding", "identity").header("Connection", "close")
+    if (access != null) {
+        require(url.scheme == "http" && url.host == access.host && url.username.isEmpty() && url.password.isEmpty())
+        builder.header("X-SESSION_ID", access.id)
+    }
+    return newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(builder.build())
+}
+
+fun openLumixOriginal(url: String, access: CameraAccess? = null): Transfer {
     val request = Request.Builder().url(url).header("User-Agent", Http.UA_DOWNLOAD).build()
-    val response = Http.downloadClient.newCall(request).execute()
+    val response = Http.downloadClient.cameraCall(request, access).execute()
     try {
         if (!response.isSuccessful) throw CameraHttpException(response.code, "HTTP ${response.code}")
         val body = response.body

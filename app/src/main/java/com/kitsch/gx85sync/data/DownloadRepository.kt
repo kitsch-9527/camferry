@@ -437,6 +437,7 @@ class DownloadRepository(
                 updateState(key, DownloadState(DownloadStatus.CANCELLED))
                 return
             } catch (e: Exception) {
+                com.kitsch.gx85sync.core.logReadFailure(false, e)
                 val kind = FailureKind.classify(e)
                 attempt++
                 AppLog.w("Download", "失败 ${task.label} attempt=$attempt: ${e.message}")
@@ -465,14 +466,8 @@ class DownloadRepository(
             try {
                 task.open().use { transfer ->
                     require(transfer.start == 0L)
-                    if (
-                        transfer.total != null &&
-                            task.expectedSize != null &&
-                            transfer.total != task.expectedSize
-                    ) {
-                        throw IOException("资源长度已变化，请刷新相册")
-                    }
-                    val totalBytes = transfer.total ?: task.expectedSize ?: -1L
+                    val expected = verifiedSize(task.session.capabilities, task.expectedSize, transfer.total)
+                    val totalBytes = expected ?: -1L
                     val headerDateTaken = transfer.capturedAt
                     pendingFile = mediaStore.createPending(displayName, fileType, rawTreeUri)
                     journal.store(
@@ -532,7 +527,8 @@ class DownloadRepository(
                             out.flush()
                         }
                     }
-                    if (!matchesTransferSize(task.expectedSize, transfer.total, bytes))
+                    AppLog.d("Download", "字节 目录=${task.expectedSize} 响应=${transfer.total} 实写=$bytes")
+                    if (!matchesTransferSize(expected, transfer.total, bytes))
                         throw IOException("传输长度不符")
                     if (!isValidFileHeader(fileType, header, headerRead, bytes)) {
                         throw IOException("下载内容不是有效 ${fileType.label}（$bytes bytes）")
@@ -602,4 +598,11 @@ class DownloadRepository(
         ): Boolean =
             fileType.valid(header, headerRead, totalBytes)
     }
+}
+
+internal fun verifiedSize(capabilities: Set<Capability>, listed: Long?, reported: Long?): Long? {
+    // Some LUMIX directories report estimates. Keep the original check when HTTP lacks a size.
+    if (Capability.ESTIMATED_SIZE !in capabilities && reported != null && listed != null && reported != listed)
+        throw IOException("资源长度已变化，请刷新相册")
+    return reported ?: listed
 }

@@ -67,4 +67,64 @@ class Gx85ReplayTest {
             assertEquals(4,server.requestCount)
         }
     }
+
+    @Test fun mediaRequestsStayOnApprovedCamera() {
+        MockWebServer().use { server ->
+            val url = server.url("/DT1.JPG")
+            val access = CameraAccess(url.host, "TEST-42")
+            val request = okhttp3.Request.Builder().url(url).build()
+            val client = com.kitsch.gx85sync.net.Http.thumbnailClient
+            assertThrows(IllegalArgumentException::class.java) {
+                client.cameraCall(request, CameraAccess("192.168.54.1", "wrong"))
+            }
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/other"))
+            client.cameraCall(request, access).execute().use { assertEquals(302, it.code) }
+            server.enqueue(MockResponse().setBody("original"))
+            openLumixOriginal(server.url("/DO1.JPG").toString(), access).use {
+                assertEquals("original", it.stream.reader().readText())
+            }
+            repeat(2) {
+                val sent = server.takeRequest()
+                assertEquals("TEST-42", sent.getHeader("X-SESSION_ID"))
+                assertEquals("identity", sent.getHeader("Accept-Encoding"))
+            }
+        }
+    }
+
+    @Test fun approvedSessionSurvivesPlaybackFaults() {
+        MockWebServer().use { server ->
+            for (name in listOf("device", "access", "play", "701", "701", "play", "701", "play", "first")) {
+                server.enqueue(MockResponse().setResponseCode(if (name == "701") 500 else 200)
+                    .setBody(if (name == "access") "ok,Camera,remote,encrypted,TEST-42" else fixture(name)))
+            }
+            server.start()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                chain.proceed(request.newBuilder().url(request.url.newBuilder()
+                    .host(server.hostName).port(server.port).build()).build())
+            }.build()
+            val camera = CameraRepository({ CameraLink(true, null) }, SsdpClient(),
+                DescriptionParser(), DlnaClient(client), client, discover = { null })
+            runBlocking {
+                val info = camera.connect("192.168.54.1")
+                assertTrue(camera.startOfficialSession(info, "test", "test"))
+            }
+            assertThrows(PlaybackRequiredException::class.java) {
+                runBlocking { camera.probeTotalMatches() }
+            }
+            assertEquals(4, server.requestCount)
+            assertThrows(PlaybackRequiredException::class.java) {
+                runBlocking { camera.browseLatestPage(1, 10, 158) }
+            }
+            assertEquals(7, server.requestCount)
+            val requests = List(7) { server.takeRequest() }
+            assertTrue(requests.none { it.path.orEmpty().contains("req_acc_can") })
+            assertTrue(requests.take(2).all { it.getHeader("X-SESSION_ID") == null })
+            assertTrue(requests.drop(2).all { it.getHeader("X-SESSION_ID") == "TEST-42" })
+            runBlocking { camera.releaseSession() }
+            assertTrue(server.takeRequest().path.orEmpty().contains("req_acc_can"))
+            runBlocking { camera.probeTotalMatches() }
+            assertNull(server.takeRequest().getHeader("X-SESSION_ID"))
+        }
+    }
 }

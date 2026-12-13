@@ -28,6 +28,7 @@
 |---|---|---|
 | Manifest | camferry.experimental、camferry.autoConnect | 布尔值，缺省关闭。分别用于实验标记和进入目标网络后尝试连接 |
 | Manifest | camferry.switch.键 | 独立布尔开关的标签。键以小写字母开头，限 48 个英文字母、数字和下划线。camferry.default.键 指定默认值，缺省开启。连接时读取 Boolean 参数 switch.键 |
+| connect.capabilities | ESTIMATED_SIZE | 目录 size 为估算值。有响应长度时按响应长度校验实写字节，无响应长度时仍按目录长度校验 |
 | connect.capabilities | IMPORT_EVENTS | 接收 importEvent，批次语义见 [Sony 传输](sony-transfer.md) |
 | connect.capabilities | DIRECTORY_STATE | 前台空闲时每 15 秒探测目录。总数或连续两次有效 revision 变化时重新读取，手动刷新始终读取 |
 | connect.capabilities | DIRECT_HTTP | 队列在传输前请求 original，目标必须为所连 Wi-Fi 对应的设备 HTTP 主机，不跟随重定向 |
@@ -175,7 +176,7 @@ fun firstFolders(resolver: android.content.ContentResolver): org.json.JSONArray 
 |---|---|---|
 | session、device、storage | String 必填且非空 | 本次令牌、设备标识、介质标识。device 和 storage 参与资源键计算 |
 | identityScope | String 必填 | STABLE、DEVICE_ONLY 或 SESSION。未知值解析失败 |
-| capabilities | 字符串数组，可选 | 支持 DIRECTORY_STATE、BOUND_TRANSFER、DIRECT_HTTP。缺省为空 |
+| capabilities | 字符串数组，可选 | 支持 DIRECTORY_STATE、BOUND_TRANSFER、DIRECT_HTTP、ESTIMATED_SIZE、IMPORT_EVENTS。缺省为空 |
 | name、model、firmware、category | String 可选 | GX85 设备信息。机型设置和文件来源使用清单中的稳定 model |
 
 ### 2.4 list、目录与媒体

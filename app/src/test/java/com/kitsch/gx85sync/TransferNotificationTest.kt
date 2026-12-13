@@ -22,9 +22,10 @@ class TransferNotificationTest {
             server.enqueue(MockResponse().addHeader("X-FILE_SIZE","19763200").setChunkedBody("sample",3))
             val url = server.url("/DO1730738.RW2")
             fun open(host: String) = NetworkOriginal.open(SocketFactory.getDefault(), host, url.toString(),
-                "Apache-HttpClient","X-FILE_SIZE","X-REC_DATE_TIME")
+                "Apache-HttpClient","X-FILE_SIZE","X-REC_DATE_TIME", "TEST-42")
             assertThrows(IllegalArgumentException::class.java) { open("192.168.54.1") }
             open(url.host).use { assertEquals(19763200L,it.total) }
+            assertEquals("TEST-42", server.takeRequest().getHeader("X-SESSION_ID"))
             assertEquals(1,server.requestCount)
         }
     }

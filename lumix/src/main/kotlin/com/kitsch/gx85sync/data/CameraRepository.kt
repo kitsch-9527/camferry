@@ -6,6 +6,7 @@ import com.kitsch.gx85sync.net.SsdpClient
 import com.kitsch.gx85sync.protocol.AccCtrlResponse
 import com.kitsch.gx85sync.protocol.BrowseResult
 import com.kitsch.gx85sync.protocol.CamCgiClient
+import com.kitsch.gx85sync.protocol.CameraAccess
 import com.kitsch.gx85sync.protocol.CameraHttpException
 import com.kitsch.gx85sync.protocol.CameraInfo
 import com.kitsch.gx85sync.protocol.CameraNotFoundException
@@ -39,6 +40,13 @@ class CameraRepository(
 
     private val _session = MutableStateFlow(SessionStatus())
     val session: StateFlow<SessionStatus> = _session.asStateFlow()
+
+    var access: CameraAccess? = null
+        private set(value) {
+            field = value
+            camCgiClient.access = value
+            dlnaClient.access = value
+        }
 
     private var sessionActive = false
     private var sessionUuid: String? = null
@@ -114,6 +122,7 @@ class CameraRepository(
             }
             sessionActive = false
             sessionUuid = null
+            access = null
         }
 
         _session.value = SessionStatus(
@@ -128,7 +137,7 @@ class CameraRepository(
         }
         AppLog.d(
             "AccCtrl",
-            "req_acc -> ${first.result.ifBlank { first.raw.take(80) }} raw=${first.raw.take(240)}",
+            "req_acc -> ${first.result}",
         )
 
         if (first.result in setOf("err_non_support", "err_unsuitable_app")) {
@@ -161,7 +170,7 @@ class CameraRepository(
                 }
                 elapsed++
             }
-            AppLog.d("AccCtrl", "after wait -> ${response.result} raw=${response.raw.take(240)}")
+            AppLog.d("AccCtrl", "after wait -> ${response.result}")
         }
 
         if (!response.isOk) {
@@ -182,6 +191,7 @@ class CameraRepository(
             return@withContext false
         }
 
+        access = response.sessionId?.let { CameraAccess(camera.host, it) }
         sessionActive = true
         sessionUuid = uuid
         _session.value = SessionStatus(
@@ -203,7 +213,8 @@ class CameraRepository(
         true
     }
 
-    suspend fun probeTotalMatches(): Int = withCameraBrowseRetry { current ->
+    // Idle checks must never change camera mode or release an active session.
+    suspend fun probeTotalMatches(): Int = withCameraBrowseRetry(recoverPlayback = false) { current ->
         dlnaClient.probeTotalMatches(current.cdsControlUrl)
     }
 
@@ -225,6 +236,7 @@ class CameraRepository(
     }
 
     private suspend fun <T> withCameraBrowseRetry(
+        recoverPlayback: Boolean = true,
         block: suspend (CameraInfo) -> T,
     ): T = withContext(Dispatchers.IO) {
         val current = _camera.value
@@ -237,6 +249,7 @@ class CameraRepository(
         try {
             return@withContext block(current)
         } catch (firstError: PlaybackRequiredException) {
+            if (!recoverPlayback) throw firstError
             AppLog.w("Camera", "Browse 返回 701，尝试 playmode")
             val play = runCatching { camCgiClient.playMode(camCgiUrl(current)) }.getOrNull()
             AppLog.d("Camera", "playmode -> ${play?.result}")
@@ -249,22 +262,7 @@ class CameraRepository(
                 }
             }
 
-            if (sessionActive) {
-                AppLog.w("Camera", "释放 accctrl 会话后重试 Browse")
-                val uuid = sessionUuid
-                if (!uuid.isNullOrBlank()) {
-                    runCatching { camCgiClient.release(camCgiUrl(current), uuid) }
-                        .onFailure { AppLog.w("Camera", "req_acc_can 失败: ${it.message}") }
-                }
-                sessionActive = false
-                sessionUuid = null
-                _session.value = SessionStatus(
-                    phase = SessionPhase.SKIPPED,
-                    message = "已释放 accctrl，按 DLNA 回放模式继续",
-                )
-                delay(1000)
-                return@withContext block(current)
-            }
+            // A playback fault is not a request to revoke the user's approval.
             throw firstError
         }
     }
@@ -279,6 +277,7 @@ class CameraRepository(
         }
         sessionActive = false
         sessionUuid = null
+        access = null
         _session.value = SessionStatus()
     }
 
@@ -291,6 +290,7 @@ class CameraRepository(
         AppLog.w("AccCtrl", message)
         sessionActive = false
         sessionUuid = null
+        access = null
         _session.value = SessionStatus(
             phase = SessionPhase.FAILED,
             message = message,
