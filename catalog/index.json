@@ -3,47 +3,47 @@
   "components": [
     {
       "package": "com.kitsch.gx85sync",
-      "versionCode": 1000002,
+      "versionCode": 1000003,
       "minSdk": 26,
-      "asset": "v1.0.2/CamFerry-1.0.2.apk",
-      "sha256": "cc1caaafa2fd56b9545624ee0e884feac1a0c51ca1b061eb4286bb32d0fa3040",
+      "asset": "v1.0.3/CamFerry-1.0.3.apk",
+      "sha256": "e6944e4bf7a5f3f2d2e9595dac1bf6cc00424b6b19b4769bd8bf78db3fb4e18d",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 1,
-      "notes": "1.0.2 支持启动检查、首页红点和应用与插件统一更新。安装后重新打开影渡，按提示更新所用插件。"
+      "notes": "1.0.3 改进松下相机授权、相册分页和预览。升级后请重新打开影渡，按提示更新插件。"
     },
     {
       "package": "dev.camferry.plugin.gx85",
-      "versionCode": 1000002,
+      "versionCode": 1000003,
       "minSdk": 26,
-      "asset": "v1.0.2/gx85-1.0.2.apk",
-      "sha256": "9e3a2a5b133aceb90871dba5a1d1e2705bbef29d7f3335f5da42c49dc719d6a2",
+      "asset": "v1.0.3/gx85-1.0.3.apk",
+      "sha256": "b855c02ea1dd80b798fbf602ccc780c814b4077e668bec709617e8426e67c7af",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 6,
-      "notes": "插件同步升级至 1.0.2，也可在新版主程序中离线更新。"
+      "notes": "原 GX85 插件更名为 Panasonic LUMIX，增加 LUMIX Sync 照片传输支持。部分机型仍待真机验证。"
     },
     {
       "package": "dev.camferry.plugin.sony",
-      "versionCode": 1000002,
+      "versionCode": 1000003,
       "minSdk": 26,
-      "asset": "v1.0.2/sony-1.0.2.apk",
-      "sha256": "7eafe8831c49a374eb6f73966ef7ebe19b30785c8e281a47f40309b115668e9b",
+      "asset": "v1.0.3/sony-1.0.3.apk",
+      "sha256": "b5b20a7180048973decbd03f82e180bc47d7d057ecbbb55d3338224786265931",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "插件同步升级至 1.0.2，也可在新版主程序中离线更新。"
+      "notes": "插件同步升级至 1.0.3，可在新版主程序中离线更新。"
     },
     {
       "package": "dev.camferry.plugin.ezshare",
-      "versionCode": 1000002,
+      "versionCode": 1000003,
       "minSdk": 26,
-      "asset": "v1.0.2/ezshare-1.0.2.apk",
-      "sha256": "66e6942245ce771c4485b05f588200ae9fdfd5c3b64b80f3c4e2c59aad1e3e68",
+      "asset": "v1.0.3/ezshare-1.0.3.apk",
+      "sha256": "36215bcc5d16158b9ea289fedda26a255adacc0802a8bd083c958690439c3f68",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "插件同步升级至 1.0.2，也可在新版主程序中离线更新。"
+      "notes": "插件同步升级至 1.0.3，可在新版主程序中离线更新。"
     }
   ]
 }
