@@ -61,3 +61,12 @@ fun verifyArtifact(expected: Component, actual: Component, trustedSigner: Boolea
     require(digestMatches) { "下载文件校验失败" }
     require(actual == expected) { "安装包与目录信息不一致" }
 }
+
+// An uninstalled plugin is a catalog choice, never an update notification.
+fun Inventory.pendingUpdates(candidates: List<Component>): List<Component> =
+    candidates.filter { plan(it) in setOf(Decision.UPDATE, Decision.UPGRADE) }
+        .groupBy { it.packageId }.values.map { group -> group.maxBy { it.version } }
+        .sortedWith(compareByDescending<Component> { it.isHost }.thenBy { it.packageId })
+
+fun shouldCheckUpdates(automatic: Boolean, cameraWifi: Boolean, busy: Boolean, foreground: Boolean) =
+    automatic && !cameraWifi && !busy && foreground

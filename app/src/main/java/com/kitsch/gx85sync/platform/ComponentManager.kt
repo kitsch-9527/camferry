@@ -9,6 +9,8 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import camferry.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -27,9 +29,13 @@ class ComponentManager(private val context: Context) {
     private val flags = PackageManager.GET_META_DATA or PackageManager.GET_SIGNATURES or PackageManager.GET_PROVIDERS
     private val hostInfo = pm.getPackageInfo(context.packageName, flags)
     private val client = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
-    private val catalogClient = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val catalogClient = client.newBuilder().dispatcher(okhttp3.Dispatcher()).callTimeout(10, TimeUnit.SECONDS).build()
     private val directory = File(context.cacheDir, "updates")
     val repository get() = context.getString(com.kitsch.gx85sync.R.string.update_repository)
+    private val published = MutableStateFlow<List<Release>>(emptyList())
+    val releases = published.asStateFlow()
+    private val autoEnabled = MutableStateFlow(settings.getBoolean("automatic", true))
+    val autoChecks = autoEnabled.asStateFlow()
     val automatic get() = settings.getBoolean("automatic", true)
     // The installer can stop this process immediately after the user confirms an upgrade.
     @Suppress("ApplySharedPref")
@@ -37,6 +43,7 @@ class ComponentManager(private val context: Context) {
         // KTX edit returns Unit, but this operation must report a failed commit.
         @Suppress("UseKtx")
         check(settings.edit().putBoolean("automatic", value).commit()) { "检查设置保存失败" }
+        autoEnabled.value = value
     }
 
     private fun trusted(info: PackageInfo): Boolean {
@@ -77,7 +84,8 @@ class ComponentManager(private val context: Context) {
             settings.getStringSet("disabled", emptySet()).orEmpty().toSet())
     }
 
-    val bundled by lazy {
+    val bundled by lazy { bundledDetails.map { it.first to it.second } }
+    val bundledDetails by lazy {
         context.assets.list("plugins").orEmpty().filter { it.endsWith(".apk") }.mapNotNull { file ->
             val apk = File.createTempFile("profile-", ".apk", context.cacheDir)
             try {
@@ -86,7 +94,8 @@ class ComponentManager(private val context: Context) {
                 val profile = readProfile(info)
                 val name = file.removeSuffix(".apk")
                 require(profile.plugin == PREFIX + name)
-                name to (profile.label + if (profile.experimental) "（实验）" else "")
+                require(trusted(info))
+                Triple(name, profile.label + if (profile.experimental) "（实验）" else "", describe(info))
             } catch (_: Exception) {
                 null
             } finally {
@@ -129,15 +138,18 @@ class ComponentManager(private val context: Context) {
         check(settings.edit().putStringSet("disabled", disabled).commit()) { "协议状态保存失败" }
     }
 
+    fun pauseCatalog() = catalogClient.dispatcher.cancelAll()
+
     @Synchronized
-    fun catalog(force: Boolean): List<Release> {
+    fun catalog(force: Boolean, cameraWifi: () -> Boolean): List<Release> {
+        check(!cameraWifi()) { "已连接相机 Wi-Fi，暂缓检查更新" }
         val repo = repository
         val channel = context.getString(com.kitsch.gx85sync.R.string.catalog_channel)
         val cacheKey = "catalog-$repo-$channel-${hostInfo.versionCode}"
         val cached = settings.getString(cacheKey, null)
         val elapsed = System.currentTimeMillis() - settings.getLong("checked-$cacheKey", 0)
         if (!force && cached != null && (!automatic || elapsed in 0 until 86_400_000)) {
-            return parse(repo, cached)
+            return parse(repo, cached).also { published.value = it }
         }
         val url = if (channel == "stable") {
             "https://raw.githubusercontent.com/$repo/main/catalog/index.json"
@@ -154,6 +166,7 @@ class ComponentManager(private val context: Context) {
             putString(cacheKey, json)
             putLong("checked-$cacheKey", System.currentTimeMillis())
         }
+        published.value = releases
         return releases
     }
 

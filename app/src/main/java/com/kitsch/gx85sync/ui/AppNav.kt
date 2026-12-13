@@ -79,7 +79,10 @@ fun AppNav(
     }
     Gx85SyncTheme(dark) {
         Surface(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalRoute provides ::go, LocalBusy provides queue.running) {
+            val entry by nav.currentBackStackEntryAsState()
+            val pending = rememberUpdates(container, queue.running || queue.remaining > 0,
+                entry?.destination?.route == "camera") { go("updates") }
+            CompositionLocalProvider(LocalRoute provides ::go, LocalBusy provides queue.running, LocalUpdates provides pending) {
                 NavHost(nav, startDestination = "camera") {
                     composable("camera") {
                         ConnectScreen(
@@ -134,6 +137,7 @@ fun AppNav(
 @Composable
 fun MainBar(tab: Int, refresh: (() -> Unit)? = null) {
     val go = LocalRoute.current
+    val updates = LocalUpdates.current
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
         title = { Text(if (tab == 0) "影渡" else labels[tab]) },
@@ -145,7 +149,15 @@ fun MainBar(tab: Int, refresh: (() -> Unit)? = null) {
                     Modifier.padding(horizontal = 12.dp).size(32.dp).clip(RoundedCornerShape(9.dp)),
                 )
         },
-        actions = { Action(R.drawable.ic_menu, "更多选项") { menu = true } },
+        actions = {
+            Box {
+                Action(R.drawable.ic_menu, if (updates.isEmpty()) "更多选项" else "更多选项，有更新") { menu = true }
+                if (updates.isNotEmpty()) Badge(
+                    Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 8.dp, end = 9.dp),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFFD93025),
+                )
+            }
+        },
     )
     if (menu)
         Sheet("更多选项", { menu = false }) {
@@ -159,7 +171,7 @@ fun MainBar(tab: Int, refresh: (() -> Unit)? = null) {
                     refresh()
                 }
             Option(R.drawable.ic_settings, "设置", "连接、存储和外观") { open("settings") }
-            Option(R.drawable.ic_info, "应用更新", "版本与更新来源") { open("updates") }
+            Option(R.drawable.ic_info, "应用更新", if (updates.isEmpty()) "主程序与插件" else "${updates.size} 项可更新") { open("updates") }
             Option(R.drawable.ic_code, "插件管理", "设备与协议目录") { open("components") }
             Option(R.drawable.ic_folder, "文件路径设置", "JPG 与 RAW 保存位置") { open("storage") }
             Option(R.drawable.ic_help, "日志脱敏导出", "连接诊断与报告") { open("log") }

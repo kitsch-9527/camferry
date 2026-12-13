@@ -35,7 +35,7 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
     val runDownload = rememberDownloadAction()
     val installer = container.packageDownload
     val transfer by installer.state.collectAsState()
-    val current = transfer?.takeIf { it.release.component.isHost == updates }
+    val current = transfer?.takeIf { updates || !it.release.component.isHost }
     LaunchedEffect(current?.ready) { current?.ready?.let { staged = it } }
     fun closeStage() {
         if (staged == current?.ready) installer.dismiss() else staged?.file?.delete()
@@ -44,7 +44,13 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
     val queue by downloads.queue.collectAsState()
     var inventory by remember { mutableStateOf(manager.inventory()) }
     var automatic by remember { mutableStateOf(manager.automatic) }
-    var releases by remember { mutableStateOf(emptyList<Release>()) }
+    val releases by manager.releases.collectAsState()
+    val link by container.networkMonitor.state.collectAsState()
+    val pending = LocalUpdates.current
+    val localVersions by produceState(emptyList<Component>(), manager) {
+        value = withContext(Dispatchers.IO) { manager.bundledDetails.map { it.third } }
+    }
+    val localUpdates = pending.filter { it in localVersions }
     val bundled by produceState(emptyList<Pair<String, String>>(), manager) {
         value = withContext(Dispatchers.IO) { manager.bundled }
     }
@@ -93,17 +99,21 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
             else message = "协议启动已取消"
         }
     // A remote catalog request must never disable local settings or selection.
-    fun refresh(force: Boolean) {
+    fun refresh() {
         if (syncing) return
         syncing = true
         syncStatus = ""
         scope.launch {
             try {
-                releases = withContext(Dispatchers.IO) { manager.catalog(force) }
-                val count = releases.count { it.component.isHost == updates }
+                val latest = withContext(Dispatchers.IO) {
+                    manager.catalog(true) { container.networkMonitor.refresh().connected }
+                }
+                val count = if (updates) inventory.pendingUpdates(localVersions + latest.map { it.component }).size
+                    else latest.count { !it.component.isHost }
                 syncStatus = when {
+                    updates && count == 0 -> "应用和已安装插件均无可用更新"
+                    updates -> "共 $count 项可更新"
                     count == 0 -> "目录中暂无可用版本"
-                    updates -> "已检查应用版本"
                     else -> "同步完成，共 $count 个插件"
                 }
             } catch (cancelled: CancellationException) {
@@ -150,7 +160,7 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(Unit) { if (updates && automatic && current == null) refresh(false) }
+
     Scaffold(topBar = { SubBar(if (updates) "应用更新" else "插件管理", back) }) { insets ->
         Column(
             Modifier.padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -385,7 +395,7 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
                 Text("更新来源", style = MaterialTheme.typography.titleMedium)
                 Text(manager.repository, style = MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("打开此页时每天检查一次", Modifier.weight(1f))
+                    Text("启动时自动检查更新（每天一次）", Modifier.weight(1f))
                     Switch(
                         automatic,
                         { value ->
@@ -400,8 +410,8 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
             }
             ActionGroup {
                 PrimaryButton(
-                    enabled = !syncing,
-                    onClick = { refresh(true) },
+                    enabled = !syncing && !link.connected,
+                    onClick = { refresh() },
                 ) {
                     Text(if (syncing) "同步中…" else if (updates) "检查更新" else "同步插件")
                 }
@@ -413,22 +423,39 @@ fun ComponentScreen(container: AppContainer, updates: Boolean, back: () -> Unit)
                 }
             }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (syncStatus.isNotBlank()) Text(syncStatus)
-            if (updates) Section("应用版本")
+            if (link.connected) Text("已连接相机 Wi-Fi，暂缓联网检查。断开后可继续检查。")
+            else if (syncStatus.isNotBlank()) Text(syncStatus)
+            if (updates) Section("应用与插件更新")
+            for (item in localUpdates) {
+                val id = item.packageId.removePrefix(PREFIX)
+                PrimaryButton(
+                    enabled = !blocked && transfer == null,
+                    onClick = {
+                        perform {
+                            staged = withContext(Dispatchers.IO) {
+                                context.assets.open("plugins/$id.apk").use { manager.stage(it) }
+                            }
+                        }
+                    },
+                ) { Text("更新 ${item.productName()} 插件至 ${item.releaseLabel()}（离线）") }
+            }
             releases
-                .filter { it.component.isHost == updates }
+                .filter { release ->
+                    val item = release.component
+                    item !in localUpdates && (if (updates) item.isHost || item in pending else !item.isHost)
+                }
                 .forEach { release ->
                     val decision = inventory.plan(release.component)
                     val title =
                         if (release.component.isHost) "影渡"
                         else release.component.packageId.substringAfterLast('.')
-                    Text("$title · 构建 ${release.component.version}")
+                    Text("$title · ${release.component.releaseLabel()}")
                     if (release.notes.isNotBlank()) Text(release.notes)
                     PrimaryButton(
                         enabled =
                             !blocked &&
                                 (transfer == null || transfer?.failure != null) &&
-                                decision in ComponentManager.installable,
+                                !link.connected && decision in ComponentManager.installable,
                         onClick = { runDownload { installer.start(release) } },
                     ) {
                         Text(decision.title)

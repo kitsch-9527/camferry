@@ -86,7 +86,7 @@ content://dev.camferry.plugin.demo/asset?session=s1&folder=&id=1&generation=g1&v
 
 目录下载的 APK 需要匹配 SHA-256、底座签名及完整 Component 元数据，再交由系统确认安装。QA 渠道从对应 Release 读取 `catalog-<底座构建号>.json`，生成规则见 [qa_catalog.py](../.github/qa_catalog.py)。
 
-默认源 kitsch-9527/camferry 的 main 分支 catalog/index.json。用户可手动刷新，或开启进入协议中心时每日一次的检查。下载前显示包名和版本，安装前重新检查设备状态。失败保留旧版，允许重新选择安装包。GitHub 目录决定可见版本，安装信任来自宿主 APK 证书。以下仅展示字段，摘要须替换为实际文件的 64 位小写十六进制 SHA-256。
+默认源 kitsch-9527/camferry 的 main 分支 catalog/index.json。应用启动时默认自动检查，成功后 24 小时内复用目录，手动检查可跳过缓存。连接所选相机 Wi-Fi 时暂停联网检查，断开后在前台空闲时恢复。首页红点汇总主程序和已安装插件的可用更新。升级主程序后会比较内置插件版本，可从应用更新页离线升级。每个版本的提示关闭后保留红点，安装仍需系统确认。下载前显示包名和版本，安装前重新检查设备状态。失败保留旧版，允许重新选择安装包。GitHub 目录决定可见版本，安装信任来自宿主 APK 证书。以下仅展示字段，摘要须替换为实际文件的 64 位小写十六进制 SHA-256。
 
 ```json
 {
