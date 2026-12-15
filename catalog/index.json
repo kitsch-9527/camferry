@@ -47,14 +47,14 @@
     },
     {
       "package": "dev.camferry.plugin.sonycam",
-      "versionCode": 4,
+      "versionCode": 1000000,
       "minSdk": 26,
-      "asset": "sonycam-v0.4.0/sonycam-0.4.0.apk",
-      "sha256": "104304bfbb2084345769445bdea7f0be3805e05ff3d040ecd8a860e38183d20a",
+      "asset": "sonycam-v1.0.0/sonycam-1.0.0.apk",
+      "sha256": "602e3cf4b9b6a7dfc85d245da5e836d7df5f276672970f6a31c5f47abba66cf8",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "Sony · CamFerry 机内同步 0.4.0（ILCE-7S）。需先在相机安装 CamFerry 0.4.0。首次连接请按相机提示配对。"
+      "notes": "Sony · CamFerry 机内同步 1.0.0 正式版（ILCE-7S）。已移除实验标记，可覆盖升级 0.4.0。需在相机上安装 CamFerry 0.4.0。"
     }
   ]
 }
