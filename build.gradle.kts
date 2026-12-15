@@ -8,7 +8,7 @@ plugins {
 }
 
 // The host accepts only plugins signed with its own certificate.
-configure(listOf(project(":app"), project(":gx85-provider"), project(":transfer-provider"))) {
+configure(listOf(project(":app"), project(":gx85-provider"), project(":transfer-provider"), project(":sonycam-provider"))) {
     pluginManager.withPlugin("com.android.application") {
         extensions.configure<ApplicationExtension> {
             val secrets = listOf("STORE_FILE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")

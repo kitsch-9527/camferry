@@ -2,6 +2,10 @@ name: CamFerry release
 on:
   workflow_dispatch:
     inputs:
+      plugin:
+        description: "独立插件 ID（如 sonycam），留空发布主程序及内置插件"
+        type: string
+        default: ""
       version:
         description: "正式版本号，例如 1.0.0"
         required: true
@@ -22,10 +26,13 @@ jobs:
     uses: ./.github/workflows/check.yml
   sign:
     needs: checks
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 35
     env:
+      PLUGIN: ${{ inputs.plugin }}
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v5
@@ -40,11 +47,14 @@ jobs:
         env:
           CAMFERRY_JKS: ${{ secrets.CAMFERRY_JKS }}
           CAMFERRY_CREDENTIALS: ${{ secrets.CAMFERRY_CREDENTIALS }}
-        run: python3 scripts/release.py build "$VERSION"
+        id: build
+        run: |
+          python3 scripts/release.py build "$VERSION" --plugin "$PLUGIN"
+          echo "tag=${PLUGIN:+$PLUGIN-}v$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: verified-release
-          path: dist/v${{ inputs.version }}/
+          path: dist/${{ steps.build.outputs.tag }}/
           if-no-files-found: error
           retention-days: 7
   publish:
@@ -55,6 +65,7 @@ jobs:
     permissions:
       contents: write
     env:
+      PLUGIN: ${{ inputs.plugin }}
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v5
@@ -67,14 +78,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v$VERSION"
+          tag="${{ needs.sign.outputs.tag }}"
+          latest=true
+          title="影渡 CamFerry $VERSION"
+          if [[ -n "$PLUGIN" ]]; then
+            latest=false
+            title="影渡插件 $PLUGIN $VERSION"
+            notes="$(jq -er --arg pkg "dev.camferry.plugin.$PLUGIN" '.components[] | select(.package==$pkg) | .notes' verified/index.json) 请在影渡「插件管理」中同步插件并安装。"
+          else
+            notes="Android 8.0 起。下载 CamFerry-$VERSION.apk，在设置中按需安装随附插件。详见 [项目手册](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/project-guide.md)。"
+          fi
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           git ls-remote --tags origin > "$RUNNER_TEMP/tags"
           if cut -f2 "$RUNNER_TEMP/tags" | grep -Fxq "refs/tags/$tag"; then exit 1; fi
           (cd verified && sha256sum --check SHA256SUMS)
           gh release create "$tag" verified/*.apk verified/SHA256SUMS \
-            --target "$GITHUB_SHA" --draft --title "影渡 CamFerry $VERSION" \
-            --notes "Android 8.0 起。只需下载 CamFerry-$VERSION.apk，在设置中按需安装随附插件。详见 [项目手册](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/project-guide.md)。" \
+            --target "$GITHUB_SHA" --draft --title "$title" \
+            --notes "$notes" \
             --generate-notes
           mkdir readback
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
@@ -92,7 +112,7 @@ jobs:
           cmp verified/SHA256SUMS readback/SHA256SUMS
           (cd readback && sha256sum --check SHA256SUMS)
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" \
-            -F draft=false -f make_latest=true --silent
+            -F draft=false -f make_latest="$latest" --silent
           mkdir public
           for file in verified/*.apk verified/SHA256SUMS; do
             name=$(basename "$file")

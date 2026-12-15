@@ -79,6 +79,41 @@ class TransferTest {
         assertSame(host.photoCache, other.container.photoCache)
     }
 
+    @Test fun sonyCameraAppOriginals() = runBlocking {
+        val raw = ByteArray(130000) { it.toByte() }.apply { byteArrayOf(73,73,42,0).copyInto(this) }
+        server().use { web ->
+            web.enqueue(MockResponse().setResponseCode(404))
+            val adapter = provider("sonycam")
+            assertTrue(runCatching { adapter.connect("127.0.0.1:${web.port}/999999/") }.isFailure)
+            assertEquals("/999999/api/files",web.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS)?.path)
+            web.reply("""{"files":[
+                {"path":"DCIM/100MSDCF/DSC0001.JPG","size":${photo.size},"modified":100},
+                {"path":"DCIM/100MSDCF/DSC0001.ARW","size":${raw.size},"modified":200},
+                {"path":"DCIM/../other/DSC0001.ARW","size":200},
+                {"path":"DCIM/100MSDCF/DSC0001.MP4","size":200}
+            ]}""")
+            adapter.connect("127.0.0.1:${web.port}/123456/").use { session ->
+                assertEquals("/123456/api/files",web.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS)?.path)
+                val first = session.list("",null,1)
+                val second = session.list("",requireNotNull(first.next),1)
+                assertNull(second.next)
+                val assets = (first.media+second.media).flatMap { it.importable() }
+                assertEquals(listOf("ARW","JPG"),assets.map { it.deliveredFormat })
+                val queue = host.downloadRepository
+                for ((i,bytes) in listOf(raw,photo).withIndex()) {
+                    web.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+                    val key = queue.enqueue(session,assets[i])
+                    withTimeout(20000) { while (queue.busy) delay(100) }
+                    val saved = requireNotNull(queue.states.value[key])
+                    assertEquals(saved.error,DownloadStatus.SAVED,saved.status)
+                    val content = app.contentResolver.openInputStream(requireNotNull(saved.uri))!!.use { it.readBytes() }
+                    assertArrayEquals(hash(bytes),hash(content))
+                    assertEquals("/123456/files/DCIM/100MSDCF/DSC0001.${assets[i].deliveredFormat}",web.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS)?.path)
+                }
+            }
+        }
+    }
+
     @Test fun sonyPushBatch() = runBlocking {
         server().use { web ->
             web.reply("""<root><device><modelName>ILCE-7S</modelName>

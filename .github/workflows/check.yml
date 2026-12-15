@@ -14,7 +14,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
-      - run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :transfer-provider:testSonyDebugUnitTest :transfer-provider:testEzshareDebugUnitTest :transfer-provider:assembleDebug :transfer-provider:lintEzshareDebug :transfer-provider:lintSonyDebug :app:assembleDebugAndroidTest :demo-provider:assembleDebug :gx85-provider:assembleDebug :gx85-provider:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: python3 -m unittest discover -s scripts
+      - run: ./gradlew :sonycam-provider:assembleDebug :sonycam-provider:lintDebug -Dorg.gradle.java.home="$JAVA_HOME" :camera-core:test :transfer-provider:testSonyDebugUnitTest :transfer-provider:testEzshareDebugUnitTest :transfer-provider:assembleDebug :transfer-provider:lintEzshareDebug :transfer-provider:lintSonyDebug :app:assembleDebugAndroidTest :demo-provider:assembleDebug :gx85-provider:assembleDebug :gx85-provider:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: debug-${{ github.sha }}
@@ -22,6 +23,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             plugins/transfer/build/outputs/apk/*/debug/*.apk
             plugins/gx85/build/outputs/apk/debug/*.apk
+            plugins/sonycam/build/outputs/apk/debug/*.apk
             examples/provider/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
