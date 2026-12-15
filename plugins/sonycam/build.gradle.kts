@@ -17,10 +17,10 @@ android {
         applicationId = "dev.camferry.plugin.sonycam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 1000000
+        versionName = "1.0.0"
         manifestPlaceholders["host"] = "com.kitsch.gx85sync"
-        manifestPlaceholders["experimental"] = "true"
+        manifestPlaceholders["experimental"] = "false"
         manifestPlaceholders["model"] = "ILCE-7S"
         manifestPlaceholders["protocolLabel"] = "CamFerry · Sony 机内同步"
         manifestPlaceholders["defaultAddress"] = "192.168.122.1:8080"
