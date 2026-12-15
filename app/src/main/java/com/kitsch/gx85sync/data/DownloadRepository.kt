@@ -67,6 +67,15 @@ data class ImportBatch(
     val failed
         get() = states.values.count { it.status == DownloadStatus.FAILED }
 
+    val progress: Float
+        get() {
+            if (files.isEmpty()) return 0f
+            val current = states.values.firstOrNull { it.status == DownloadStatus.DOWNLOADING }
+            val fraction = current?.takeIf { it.totalBytes > 0 }
+                ?.let { it.bytesRead.toFloat() / it.totalBytes } ?: 0f
+            return ((saved + failed + cancelled + fraction) / files.size).coerceIn(0f, 1f)
+        }
+
     val cancelled
         get() = states.values.count { it.status == DownloadStatus.CANCELLED }
 }

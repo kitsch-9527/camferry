@@ -21,9 +21,11 @@ import okio.source
 internal data class SessionPreview(val session: Session, val asset: Asset) {
     init { require(asset.role == Role.PREVIEW && asset.key.source == session.source) }
 
+    val memoryKey by lazy { "preview/${session.sessionId}/${asset.key.digest()}" }
+
     object CacheKey : Keyer<SessionPreview> {
         override fun key(data: SessionPreview, options: Options) =
-            "preview/${data.session.sessionId}/${data.asset.key.digest()}"
+            data.memoryKey
     }
 
     object Factory : Fetcher.Factory<SessionPreview> {

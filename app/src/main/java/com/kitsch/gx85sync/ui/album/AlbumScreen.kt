@@ -48,7 +48,10 @@ fun <T> CameraPicker(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val download = rememberDownloadAction()
-    val queueProgress by container.downloadRepository.queue.collectAsState()
+    val downloads = container.downloadRepository
+    val queue = downloads.queue.collectAsState()
+    val running by remember(queue) { derivedStateOf { queue.value.running } }
+    var importId by rememberSaveable { mutableStateOf<Long?>(null) }
     val store = container.settingsStore
     val grid by store.albumGridMode.collectAsState(true)
     val defaultFormat by store.downloadFormat.collectAsState(DownloadFormat.JPG)
@@ -112,8 +115,8 @@ fun <T> CameraPicker(
         if (!connected) gridState.scrollToItem(0)
     }
     val thumbnailOrder = remember(gridState) { ThumbnailOrder(gridState) }
-    LaunchedEffect(preview.isNotEmpty(), queueProgress.running) {
-        thumbnailOrder.paused = preview.isNotEmpty() || queueProgress.running
+    LaunchedEffect(preview.isNotEmpty()) {
+        thumbnailOrder.paused = preview.isNotEmpty()
     }
     val footerKey = "load-more-$pageKey"
     val autoLoad = connected && !busy && errorMessage == null &&
@@ -153,7 +156,12 @@ fun <T> CameraPicker(
                 )
         },
         bottomBar = {
-            if (!selecting) Dock(0)
+            if (!selecting) Column {
+                importId?.let { id ->
+                    ImportStatus(container, id, { importId = null }, { go("tasks") })
+                }
+                Dock(0)
+            }
             else Column {
                 if (chosenPhotos.isNotEmpty()) {
                     val modes = chosenPhotos.groupingBy { choices.mode(it, defaultFormat) }.eachCount()
@@ -214,7 +222,7 @@ fun <T> CameraPicker(
                                                     Text(if (connected) "重试" else "重新连接")
                                                 }
                                                 if (!connected) {
-                                                    QuietButton(onClick = onBack, enabled = !queueProgress.running) {
+                                                    QuietButton(onClick = onBack, enabled = !running) {
                                                         Text("直接断开")
                                                     }
                                                 }
@@ -332,7 +340,7 @@ fun <T> CameraPicker(
         AlertDialog(
             onDismissRequest = { disconnect = false },
             title = { Text("释放相机访问？") },
-            text = { Text(if (queueProgress.running) "请等待导入结束。" else "断开后需要重新连接才能浏览。") },
+            text = { Text(if (running) "请等待导入结束。" else "断开后需要重新连接才能浏览。") },
             confirmButton = {
                 PrimaryButton(
                     enabled = !container.downloadRepository.busy,
@@ -360,7 +368,7 @@ fun <T> CameraPicker(
             initial,
             { preview = emptyList() },
             selected,
-            allowPrefetch = connected && !queueProgress.running,
+            allowPrefetch = connected && !running,
             more = if (previewAll && connected && !busy) next else null,
         ) { photo ->
             FormatPicker(listOf(photo), choices.mode(photo, defaultFormat)) {
@@ -387,7 +395,7 @@ fun <T> CameraPicker(
         val plan = ImportPlan(chosen) { format ?: choices.mode(it, defaultFormat) }
         val jobs = plan.pendingFiles
         val space by
-            produceState<Long?>(null, queueProgress.running, format) {
+            produceState<Long?>(null, running, format) {
                 value =
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching {
@@ -412,12 +420,17 @@ fun <T> CameraPicker(
         var error by remember { mutableStateOf<String?>(null) }
         fun start() {
             download {
+                val previous = downloads.batches.value.firstOrNull()?.id
                 runCatching { submit(plan) }
                     .onSuccess {
                         pending = arrayListOf()
                         preview = emptyList()
                         clear()
-                        go("tasks")
+                        val latest = downloads.batches.value.firstOrNull()?.id
+                        if (latest != previous) importId = latest
+                        else android.widget.Toast.makeText(
+                            context, "所选文件已加入任务或已保存", android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     }
                     .onFailure { error = it.message }
             }
@@ -460,7 +473,7 @@ fun <T> CameraPicker(
             if (plan.files.any { it.second.isRaw }) {
                 Text("RAW · " + SettingsStore.formatTreeUriPath(rawTree))
                 QuietButton(
-                    enabled = !queueProgress.running,
+                    enabled = !running,
                     onClick = { pickRawDirLauncher.launch(rawTree?.let(Uri::parse)) },
                 ) {
                     Text("更改 RAW 目录")
@@ -532,5 +545,46 @@ enum class AlbumFilter {
         ALL -> true
         DOWNLOADABLE -> importable
         UNSUPPORTED -> !importable
+    }
+}
+
+@Composable
+private fun ImportStatus(container: AppContainer, id: Long, dismiss: () -> Unit, openTasks: () -> Unit) {
+    val batches by container.downloadRepository.batches.collectAsState()
+    val batch = batches.firstOrNull { it.id == id }
+    LaunchedEffect(id, batch?.active) {
+        if (batch == null) dismiss()
+        else if (!batch.active) {
+            kotlinx.coroutines.delay(if (batch.failed > 0) 6000L else 3000L)
+            dismiss()
+        }
+    }
+    if (batch == null) return
+    Surface(
+        onClick = openTasks,
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column {
+            if (batch.active) LinearProgressIndicator(
+                progress = { batch.progress },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val label = when {
+                    batch.active -> "正在导入"
+                    batch.failed > 0 -> "${batch.failed} 个失败"
+                    batch.cancelled > 0 -> "已取消"
+                    else -> "导入完成"
+                }
+                Text("$label · 已保存 ${batch.saved}/${batch.files.size}", Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("查看任务", color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }

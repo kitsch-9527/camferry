@@ -58,21 +58,7 @@ fun Tasks(container: AppContainer, requested: Long?, consume: () -> Unit) {
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         val total = batch.files.size
-                                        val current =
-                                            batch.states.values.firstOrNull {
-                                                it.status == DownloadStatus.DOWNLOADING
-                                            }
-                                        val fraction =
-                                            current
-                                                ?.takeIf { it.totalBytes > 0 }
-                                                ?.let { it.bytesRead.toFloat() / it.totalBytes }
-                                                ?: 0f
-                                        val progress =
-                                            ((batch.saved +
-                                                    batch.failed +
-                                                    batch.cancelled +
-                                                    fraction) / total)
-                                                .coerceIn(0f, 1f)
+                                        val progress = batch.progress
                                         Text(
                                             when {
                                                 batch.active -> "正在导入 · ${(progress*100).toInt()}%"

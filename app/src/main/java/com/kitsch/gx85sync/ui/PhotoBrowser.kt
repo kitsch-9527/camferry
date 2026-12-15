@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import coil.compose.AsyncImage
 import coil.imageLoader
+import coil.memory.MemoryCache
+import com.kitsch.gx85sync.platform.SessionPreview
 import coil.request.ImageRequest
 import com.kitsch.gx85sync.R
 import com.kitsch.gx85sync.ui.components.*
@@ -98,7 +100,13 @@ class ThumbnailOrder(private val visibleKeys: () -> List<String>) {
     fun render(photo: Photo<*>) {
         val id = photo.id
         DisposableEffect(id) { onDispose { finished.remove(id) } }
-        if (photo.thumbnail == null || photo.thumbnail is android.net.Uri && photo.thumbnail.authority == "media") {
+        // A cache hit needs no camera I/O, even while original files are downloading.
+        val cache = LocalContext.current.imageLoader.memoryCache
+        val cached = remember(photo.thumbnail, cache) {
+            val preview = photo.thumbnail as? SessionPreview
+            preview != null && cache?.get(MemoryCache.Key(preview.memoryKey)) != null
+        }
+        if (cached || photo.thumbnail == null || photo.thumbnail is android.net.Uri && photo.thumbnail.authority == "media") {
             LaunchedEffect(id) { finished[id] = true }
             Thumbnail(photo)
         } else if (finished[id] == true || id == next) {

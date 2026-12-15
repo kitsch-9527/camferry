@@ -201,6 +201,16 @@ class VisualFlowTest {
                             .FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
         kotlinx.coroutines.runBlocking { host.sessions.disconnect() }
+        // The demo provider uses stable IDs across both theme runs on the API 26 emulator.
+        if (photosMode && android.os.Build.VERSION.SDK_INT == 26) {
+            val pictures = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_PICTURES
+            )
+            File(pictures, "GX85Sync").listFiles().orEmpty()
+                .filter { it.name.matches(Regex("CF1~demo~demo~[a-f0-9]{64}[.]JPG")) }
+                .forEach { check(it.delete()) }
+            kotlinx.coroutines.runBlocking { host.settingsStore.clearDownloadedIds() }
+        }
         host.components.automatic(false)
         kotlinx.coroutines.runBlocking {
             host.settingsStore.selectPlugin(if (photosMode) "dev.camferry.plugin.demo" else "dev.camferry.plugin.gx85")
@@ -292,7 +302,15 @@ class VisualFlowTest {
         tap("导入 2 张")
         screen("确认导入", "confirm")
         tap("导入 2 个文件")
+        // Import stays in the same camera folder. Only explicit navigation opens tasks.
+        find("选择照片")
+        find("样例照片二")
+        tap("查看任务")
         screen("导入完成", "tasks")
+        tap("相机")
+        find("样例照片二")
+        tap("任务")
+        find("查看详情")
         tap("查看详情")
         screen("文件明细", "detail")
         tap("查看已导入")
