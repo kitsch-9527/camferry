@@ -44,6 +44,17 @@
       "maxApi": 1,
       "minHost": 8,
       "notes": "插件同步升级至 1.0.3，可在新版主程序中离线更新。"
+    },
+    {
+      "package": "dev.camferry.plugin.sonycam",
+      "versionCode": 4,
+      "minSdk": 26,
+      "asset": "sonycam-v0.4.0/sonycam-0.4.0.apk",
+      "sha256": "104304bfbb2084345769445bdea7f0be3805e05ff3d040ecd8a860e38183d20a",
+      "minApi": 1,
+      "maxApi": 1,
+      "minHost": 8,
+      "notes": "Sony · CamFerry 机内同步 0.4.0（ILCE-7S）。需先在相机安装 CamFerry 0.4.0。首次连接请按相机提示配对。"
     }
   ]
 }
