@@ -3,47 +3,47 @@
   "components": [
     {
       "package": "com.kitsch.gx85sync",
-      "versionCode": 1000003,
+      "versionCode": 1000004,
       "minSdk": 26,
-      "asset": "v1.0.3/CamFerry-1.0.3.apk",
-      "sha256": "e6944e4bf7a5f3f2d2e9595dac1bf6cc00424b6b19b4769bd8bf78db3fb4e18d",
+      "asset": "v1.0.4/CamFerry-1.0.4.apk",
+      "sha256": "9f487dc217ac10d4e848f6e27d8579e4f553a100f4901cacb36735ec9c1c6b7e",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 1,
-      "notes": "1.0.3 改进松下相机授权、相册分页和预览。升级后请重新打开影渡，按提示更新插件。"
+      "notes": "影渡 1.0.4 导入后留在相册，底部显示进度。下载原图时可继续浏览缩略图。"
     },
     {
       "package": "dev.camferry.plugin.gx85",
-      "versionCode": 1000003,
+      "versionCode": 1000004,
       "minSdk": 26,
-      "asset": "v1.0.3/gx85-1.0.3.apk",
-      "sha256": "b855c02ea1dd80b798fbf602ccc780c814b4077e668bec709617e8426e67c7af",
+      "asset": "v1.0.4/gx85-1.0.4.apk",
+      "sha256": "b62fbdeda8c18abcc19e5115a83754ef41c6d08ac954dfececef7ba51b341111",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 6,
-      "notes": "原 GX85 插件更名为 Panasonic LUMIX，增加 LUMIX Sync 照片传输支持。部分机型仍待真机验证。"
+      "notes": "随影渡 1.0.4 更新，可在插件管理中离线升级。"
     },
     {
       "package": "dev.camferry.plugin.sony",
-      "versionCode": 1000003,
+      "versionCode": 1000004,
       "minSdk": 26,
-      "asset": "v1.0.3/sony-1.0.3.apk",
-      "sha256": "b5b20a7180048973decbd03f82e180bc47d7d057ecbbb55d3338224786265931",
+      "asset": "v1.0.4/sony-1.0.4.apk",
+      "sha256": "f79cdfed043560cae0284c90bade9cdd57d5b672d1a3ee662692ea83e82865eb",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "插件同步升级至 1.0.3，可在新版主程序中离线更新。"
+      "notes": "随影渡 1.0.4 更新，可在插件管理中离线升级。"
     },
     {
       "package": "dev.camferry.plugin.ezshare",
-      "versionCode": 1000003,
+      "versionCode": 1000004,
       "minSdk": 26,
-      "asset": "v1.0.3/ezshare-1.0.3.apk",
-      "sha256": "36215bcc5d16158b9ea289fedda26a255adacc0802a8bd083c958690439c3f68",
+      "asset": "v1.0.4/ezshare-1.0.4.apk",
+      "sha256": "8cfdf3341e74b97d6a519d5efbf33ee44320cbd78540bb190596072c8c733318",
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "插件同步升级至 1.0.3，可在新版主程序中离线更新。"
+      "notes": "随影渡 1.0.4 更新，可在插件管理中离线升级。"
     },
     {
       "package": "dev.camferry.plugin.sonycam",
@@ -54,7 +54,7 @@
       "minApi": 1,
       "maxApi": 1,
       "minHost": 8,
-      "notes": "Sony · CamFerry 机内同步 1.0.0 正式版（ILCE-7S）。已移除实验标记，可覆盖升级 0.4.0。需在相机上安装 CamFerry 0.4.0。"
+      "notes": "SonyCam 1.0.0 · Sony α7S 机内同步。配合机内应用 0.4.2 和影渡 1.0.4，可边导入边浏览。"
     }
   ]
 }

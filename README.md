@@ -1,6 +1,6 @@
 # 影渡 · CamFerry
 
-[官方网站](https://kitsch-9527.github.io/camferry/) · [下载 Android 1.0.3](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.3) · [☕ 请我喝杯咖啡](#support)
+[官方网站](https://kitsch-9527.github.io/camferry/) · [下载 Android 1.0.4](https://github.com/kitsch-9527/camferry/releases/tag/v1.0.4) · [☕ 请我喝杯咖啡](#support)
 
 Android 8.0 起可用的 Wi-Fi 照片导入工具。1.0.0 已在 Panasonic GX85、Sony α7S 一代和 ez Share 实体卡上完成导入与离线查看测试。[实机验收记录](docs/release-device-check.md) · [官网插件使用说明](https://kitsch-9527.github.io/camferry/#plugins)
 
@@ -24,7 +24,11 @@ OPPO Find N2 上的影渡 1.0.0 候选版。点击截图可查看原图。
 
 ## 使用
 
-先安装影渡主程序，再从首页「插件管理 → 可离线安装」安装对应机型。首次授权后返回影渡，点「继续安装」，在系统界面确认。
+[Sony α7S 安装与配对指南](docs/install-sony.md) · [机内应用 0.4.2](https://github.com/kitsch-9527/camferry/releases/tag/camera-v0.4.2) · [手机插件 SonyCam 1.0.0](https://github.com/kitsch-9527/camferry/releases/tag/sonycam-v1.0.0)
+
+影渡 1.0.4 支持边导入边浏览。使用 Sony α7S 机内同步导入 ARW 原件时，请先在手机上联网同步 SonyCam，再用电脑安装机内应用。
+
+使用内置插件时，先安装影渡主程序，再从首页「插件管理 → 可离线安装」安装对应机型。首次授权后返回影渡，点「继续安装」，在系统界面确认。
 
 手机连上设备热点，在「已安装插件」中选用对应机型，点「连接」。选片后在确认页核对格式和文件数。照片默认保存至 Pictures/GX85Sync，也可以单独指定 RAW 目录。断开设备后，从「已导入」查看手机中的照片。
 

@@ -2,7 +2,9 @@
   "sonycam": {
     "brand": "Sony",
     "name": "CamFerry 机内同步",
-    "models": ["ILCE-7S"],
-    "notes": "需先在相机安装 CamFerry 0.4.0。首次连接请按相机提示配对。"
+    "models": [
+      "ILCE-7S"
+    ],
+    "notes": "请先在相机安装 CamFerry Camera。配合机内应用 0.4.2 和影渡 1.0.4，可边导入边浏览。"
   }
 }

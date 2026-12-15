@@ -124,7 +124,7 @@ dialog{padding:22px}
 <h1>相机里的原片，<br><em>轻松到手机。</em></h1>
 <p>用 Wi-Fi 直连相机或存储卡，按设备支持的格式选片。<br>影渡会跳过已保存的文件，断开设备后也能浏览已导入照片。</p>
 <div class="actions"><button data-apk>↓ 下载 Android 版</button><a class="button secondary" href="#cameras">查看兼容设备</a></div>
-<small>影渡 0.4.2（构建 11） · Android 8.0 及以上</small>
+<small>影渡 1.0.4（构建 1000004） · Android 8.0 及以上</small>
 </div>
 <div class="scene" aria-label="选片交互演示">
 <div class="phone">
@@ -142,10 +142,10 @@ dialog{padding:22px}
 <div class="steps">
 <div><b>01　/　准备</b><h3>安装设备插件</h3><p>打开「插件管理」，在「可离线安装」中找到对应设备，首次安装时，按提示允许影渡安装应用，返回影渡继续，在系统界面确认安装。安装完成后，在「已安装插件」中找到设备，点「选用」。</p></div>
 <div><b>02　/　连接</b><h3>加入设备热点</h3><p>开启相机或存储卡的 Wi-Fi，手机连上热点后，回到影渡点「连接相机」。如果相机要求授权，在机身上确认。</p></div>
-<div><b>03　/　保存</b><h3>选片并核对原件</h3><p>设备同时提供 JPG 和 RAW 时，可以逐张选择格式，也可以在确认页统一修改。核对待保存的文件数和大小后开始导入。完成后可在「已导入」按设备筛选、放大查看。</p></div>
+<div><b>03　/　保存</b><h3>选片并核对原件</h3><p>设备同时提供 JPG 和 RAW 时，可以逐张选择格式，也可以在确认页统一修改。确认导入后可继续浏览相册，点底部「查看任务」了解进度。完成后可在「已导入」按设备筛选、放大查看。</p></div>
 </div></section>
 <section id="plugins"><h2>插件使用说明</h2>
-<p>先在手机安装影渡主程序。打开首页的「插件管理」，在「可离线安装」中点对应机型。插件随主程序提供，相机热点没有互联网时也能安装。</p>
+<p>先在手机安装影渡主程序。打开首页的「插件管理」，在「可离线安装」中点对应机型。三个内置插件可离线安装。SonyCam 机内同步插件需另行下载。</p>
 <div class="plugin-shots">
 <figure><a href="images/screenshots/connect.png"><img src="images/screenshots/connect.png" width="1080" height="2120" loading="lazy" alt="影渡首页，连接相机按钮下方是选择插件和插件管理"></a><figcaption><strong>打开插件管理</strong><br>在首页点「插件管理」，首次使用时从「可离线安装」中选择机型。</figcaption></figure>
 <figure><a href="images/screenshots/plugins.png"><img src="images/screenshots/plugins.png" width="1080" height="2120" loading="lazy" alt="已安装插件列表，GX85 显示当前使用和连接按钮，ez Share 显示选用按钮"></a><figcaption><strong>选用设备并连接</strong><br>安装后，点插件卡片上的「选用」。手机加入设备热点后，点「当前使用」卡片上的「连接」。</figcaption></figure>
@@ -158,7 +158,10 @@ dialog{padding:22px}
 <div class="model"><div><strong>Panasonic LUMIX GX85</strong><small>DMC-GX85 · 固件 1.30</small></div><span>JPG 和 RW2 原件</span><b>✓ 1.0.0 真机已验证</b></div>
 <div class="model"><div><strong>ez Share</strong><small>Wi-Fi 存储卡 · 插件 1.5</small></div><span>JPG 和 ARW 原件</span><b>✓ 1.0.0 实卡已验证</b></div>
 <div class="model"><div><strong>Sony α7S</strong><small>第一代 ILCE-7S · 固件 3.20 · 插件 1.5</small></div><span>JPG 照片、RAW 来源的 JPG</span><b>✓ 1.0.0 真机已验证</b></div>
-<details><summary>Sony α7S 如何导入照片？</summary><p>在相机上打开「发送到智能手机」，连接相机热点，再在影渡中选择 Sony α7S 插件。此模式提供 JPG，ARW 由相机转成 JPG 后传输。</p></details>
+<div class="model"><div><strong>Sony α7S 机内同步</strong><small>ILCE-7S · SonyCam 1.0.0</small></div><span>JPG 和 ARW 原件</span><b>✓ 1.0.4 真机已验证</b></div>
+<p>手机联网时从「插件管理 → 同步插件」安装 SonyCam。用电脑通过 USB 将 CamFerry Camera 0.4.2 安装到相机，再连接相机热点配对。</p>
+<div class="actions"><a class="button" href="../docs/install-sony.md">安装与配对指南 ↗</a><a class="button secondary" href="https://github.com/kitsch-9527/camferry/releases/download/camera-v0.4.2/CamFerry-Camera-0.4.2.apk">下载相机端 0.4.2 ↓</a><a class="button secondary" href="https://github.com/kitsch-9527/camferry/releases/download/sonycam-v1.0.0/sonycam-1.0.0.apk">下载手机插件 1.0.0 ↓</a></div>
+<details><summary>Sony α7S 使用原生传图如何导入照片？</summary><p>在相机上打开「发送到智能手机」，连接相机热点，再在影渡中选择 Sony α7S 插件。此模式提供 JPG，ARW 由相机转成 JPG 后传输。</p></details>
 
 </section>
 <section id="guide"><h2>常见问题</h2>
@@ -179,7 +182,7 @@ dialog{padding:22px}
 </section>
 </main>
 <footer><b>影渡 · CamFerry</b><span>选片演示 · 示例摄影来自 Unsplash</span><a href="#">回到顶部 ↑</a></footer>
-<dialog id="downloadBox" aria-labelledby="downloadTitle"><h2 id="downloadTitle">下载影渡 0.4.2</h2><p id="downloadDescription">本地安装包约 15 MB，适用于 Android 8.0 及以上。内置 GX85、ez Share 和 Sony α7S 插件 1.5，可从「插件管理」离线安装。</p><div class="actions"><a class="button" href="../dist/0.4.2/影渡-0.4.2.apk" data-local-apk download>下载 APK ↓</a><button class="secondary" onclick="this.closest('dialog').close()">关闭</button></div></dialog>
+<dialog id="downloadBox" aria-labelledby="downloadTitle"><h2 id="downloadTitle">下载影渡 1.0.4</h2><p id="downloadDescription">本地安装包约 15 MB，适用于 Android 8.0 及以上。内置 GX85、ez Share 和 Sony α7S 插件 1.5，可从「插件管理」离线安装。</p><p><a href="../docs/install-sony.md">Sony α7S 机内应用与手机插件安装指南 ↗</a></p><div class="actions"><a class="button" href="../dist/v1.0.4/CamFerry-1.0.4.apk" data-local-apk download>下载 APK ↓</a><button class="secondary" onclick="this.closest('dialog').close()">关闭</button></div></dialog>
 <script>
 const $=s=>document.querySelector(s)
 document.querySelectorAll('[data-apk]').forEach(b=>b.onclick=()=>$('#downloadBox').showModal())

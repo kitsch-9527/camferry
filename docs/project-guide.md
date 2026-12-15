@@ -1,6 +1,6 @@
 # CamFerry 项目手册
 
-[首发计划](release-1.0.0.md) · 目标版本 1.0.0 · Android 8.0 起 · 插件 API 1 · [系统架构](camferry-architecture.md) · [验收证据](m1-verification.md)
+[首发计划](release-1.0.0.md) · [安装与升级](install-sony.md) · Android 8.0 起 · 插件 API 1 · [系统架构](camferry-architecture.md) · [验收证据](m1-verification.md)
 
 ## 1. 项目定位
 
@@ -20,6 +20,7 @@ CamFerry（影渡）让用户通过本地 Wi-Fi 将相机或无线存储卡中�
 | --- | --- | --- | --- |
 | Panasonic DMC-GX85 | gx85 | 固件 1.30 有[历史实机记录](gx85-device-test-2026-12-12.md)，支持专用相册、JPG 和 RW2 | 首发包实机回归、换卡同号、锁屏 |
 | Sony α7S 一代 ILCE-7S | sony | [实机记录](sony-transfer.md)，实测原图 JPG 和机身转换 JPG | 仅传输 JPG，长时间后台传输待验证 |
+| Sony α7S 机内同步 | sonycam | [安装指南](install-sony.md)，需配合机内应用 0.4.2，支持 JPG 和 ARW 原件 | 其他机型待验证 |
 | ezShare 无线卡 | ezshare | [实卡 JPG 和 ARW 导入](unified-provider-verification.md) | 实卡接口变体、卡身份与休眠 |
 | 无相机 | demo | 合成资源、插件生命周期、任务恢复 | 不能证明相机兼容性 |
 
