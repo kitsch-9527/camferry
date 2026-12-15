@@ -10,6 +10,14 @@
 | [SonyCam 1.0.0](https://github.com/kitsch-9527/camferry/releases/download/sonycam-v1.0.0/sonycam-1.0.0.apk) | 同一部手机 | 连接机内 CamFerry，可与原 Sony α7S 插件共存 |
 | [CamFerry Camera 0.4.2](https://github.com/kitsch-9527/camferry/releases/download/camera-v0.4.2/CamFerry-Camera-0.4.2.apk) | 下载到电脑，通过 USB 安装到相机 | 提供原图及缩略图读取服务 |
 
+## 机内应用界面
+
+| 等待连接 · 按中心键查看网络详情 | 传输中 · 保持手机连接相机热点 |
+| --- | --- |
+| ![机身显示 DIRECT 热点、密码与访问码](../site/images/screenshots/sony-camera-pair.png) | ![机身显示原件发送进度及已发送文件数](../site/images/screenshots/sony-camera-transfer.png) |
+
+图为 0.4.2 模拟器截图，使用示例数据。请以自己相机屏幕上的 Wi-Fi 密码和六位访问码为准。
+
 ## 1. 手机端安装与升级
 
 1. 手机先连接互联网。下载并安装 `CamFerry-1.0.4.apk`。已有影渡可直接覆盖安装，或从「应用更新」升级。

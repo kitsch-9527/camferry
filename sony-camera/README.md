@@ -2,6 +2,14 @@
 
 [下载、覆盖升级与 USB 安装指南](../docs/install-sony.md)
 
+## 机内应用界面
+
+| 等待连接 · 按中心键查看网络详情 | 传输中 · 保持手机连接相机热点 |
+| --- | --- |
+| ![机身显示 DIRECT 热点、密码与访问码](../site/images/screenshots/sony-camera-pair.png) | ![机身显示原件发送进度及已发送文件数](../site/images/screenshots/sony-camera-transfer.png) |
+
+图为 0.4.2 模拟器截图，使用示例数据。请以自己相机屏幕上的 Wi-Fi 密码和六位访问码为准。
+
 ## 首次配对与日常连接
 
 1. 相机打开 CamFerry 0.4.2。手机连接机身显示的 DIRECT Wi-Fi，无互联网时保持连接。中心键可显示网络名称、密码和地址。
